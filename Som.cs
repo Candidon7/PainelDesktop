@@ -363,6 +363,17 @@ internal sealed class SoundPanel : Form {
     }
 }
 
+internal struct VolumeWheel {
+    int remainder;
+    internal int Consume(int delta){
+        remainder+=delta;
+        int unit=SystemInformation.MouseWheelScrollDelta;
+        int steps=remainder/unit;
+        remainder%=unit;
+        return 2*steps;
+    }
+}
+
 internal sealed class VolumeSlider : Control {
     float level;
     float? shown;
@@ -375,12 +386,10 @@ internal sealed class VolumeSlider : Control {
     int value;
     internal int Minimum=0, Maximum=100;
     internal bool WheelEnabled;
-    int wheel;
+    VolumeWheel wheel;
     protected override void OnMouseWheel(MouseEventArgs e){
         if(!WheelEnabled){base.OnMouseWheel(e);return;}
-        wheel+=e.Delta;
-        int unit=SystemInformation.MouseWheelScrollDelta;
-        SetVolume(value+2*(wheel/unit));wheel%=unit;
+        SetVolume(value+wheel.Consume(e.Delta));
         if(e is HandledMouseEventArgs handled)handled.Handled=true;
     }
     internal Color RailColor=Color.FromArgb(54,75,99), AccentColor=Color.FromArgb(130,183,249);
