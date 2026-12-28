@@ -6,6 +6,8 @@
 
 Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e rede, controle a música e escolha a saída de som sem substituir a barra de tarefas.
 
+**[Guia visual em PDF · Prévia da versão 1.1](docs/Guia-Painel-Desktop.pdf)** — Conheça os 11 blocos, os controles e as unidades de medida. Alguns recursos ainda não estão na versão 1.0.
+
 **[Baixar para Windows x64](https://github.com/Candidon7/PainelDesktop/releases/latest/download/PainelDesktop-Windows-x64.zip)** · [Manual](MANUAL.md) · [Versões](https://github.com/Candidon7/PainelDesktop/releases)
 
 ![Barra de jogos, CPU, GPU, RAM e rede com dados de exemplo](imagens/barra.png)
