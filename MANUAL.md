@@ -1,0 +1,26 @@
+# Painel Desktop para Windows
+
+Extraia o ZIP inteiro em uma pasta com permissão de escrita. Use Windows 11 x64 com .NET Desktop Runtime 10 x64. Execute PainelDesktop.exe. Se já houver uma instância aberta, use o ícone na bandeja do Windows. Para sair, clique com o botão direito e escolha Fechar painel.
+
+## Personalizar
+Dê dois cliques no ícone da bandeja. Ctrl+K pesquisa as seções, inclusive sem acentos. Enter abre o primeiro resultado e Esc limpa a busca. Em Geral, configure a inicialização com o Windows e os gráficos de CPU e GPU. Em Painéis, selecione uma linha para mudar sua ordem ou use o interruptor para ocultá-la.
+
+Em Temas, escolha o destino e passe o mouse sobre as cores para experimentar na amostra. Clique para escolher. Em Aparência, Sombra e Posição, use o controle ou digite valores com vírgula ou ponto. As setas ajustam um passo. Valores inválidos ficam em vermelho e voltam ao último valor aceito quando o campo perde o foco. Aplicar exibe a prévia. Salvar e fechar grava os ajustes. Cancelar descarta a prévia.
+
+## Barra
+- CPU e GPU mostram o histórico de até 40 leituras de uso enquanto o ponteiro está sobre o painel. Afaste o mouse para rever as temperaturas. Sensores dependem da configuração local do HWiNFO.
+- Jogos abre a biblioteca. Digite para filtrar ou use Ctrl+F. Esc limpa e depois fecha. Use as setas e Enter. Clique com o botão direito para favoritar. Para ordenar, limpe a busca e arraste em Todos. Gerencie os caminhos em Atalhos. Os jogos, scripts e ícones pessoais não acompanham a distribuição.
+- Em Som, clique na saída desejada. A troca também afeta comunicações do Windows. A roda sobre o volume altera dois pontos por passo. As setas alteram um ponto. Esc fecha.
+- Spotify depende do aplicativo e da sessão de mídia do Windows. Favoritos e alguns comandos dependem de spotify_cli.exe. O painel de baterias usa dados locais do WirelessBattery. O indicador Codex depende de sessões locais. Oculte integrações que você não usa.
+
+## HWiNFO64 e BatteryHub
+
+Para temperaturas e carga da GPU, abra os sensores do HWiNFO64 e ative Shared Memory Support (suporte à memória compartilhada). Deixe os sensores em execução. Se as leituras sumirem, confira se o compartilhamento continua ativo. O painel ignora dados com mais de 30 segundos. CPU, RAM, rede e espaço ocupado no disco usam dados do Windows.
+
+Para as baterias, mantenha o BatteryHub em execução. É necessária uma versão ou integração que atualize %LOCALAPPDATA%\WirelessBattery\status.json. O painel usa os campos updated e devices. Só aparecem dispositivos conectados com live ativo e porcentagem válida. O bloco fica oculto se os dados estiverem ausentes ou tiverem três minutos ou mais. A compatibilidade varia por dispositivo. Não é necessário mostrar os ícones do BatteryHub na barra do Windows.
+
+## Seus jogos e dados
+
+A biblioteca começa vazia. Em Personalizar painéis → Atalhos, escolha o grupo de jogos e clique em Adicionar… para selecionar seus atalhos. Salve e feche. O grupo Modo Jogo também exige atalhos próprios. Use apenas arquivos de confiança.
+
+Feche o painel pela bandeja antes de atualizar e guarde uma cópia da pasta. Preferencias.json, Biblioteca.json e Tema anterior.json podem conter caminhos e escolhas pessoais. Não publique sua pasta de uso. O indicador opcional do Codex lê dados de limite das sessões locais e começa desligado.

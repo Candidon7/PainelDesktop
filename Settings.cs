@@ -1,0 +1,81 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+
+internal sealed record Shortcut(string Name,string File,string? Group=null);
+
+internal sealed class Settings {
+    public int VidroJogos {get;set;}=-1;
+    public int VidroSom {get;set;}=-1;
+    public double TransparenciaJogos {get;set;}=25;
+    public double TransparenciaSom {get;set;}=20;
+    public Dictionary<string,Finish> Overrides {get;set;}=[];
+    public bool IconesBatteryHub {get;set;}=true;
+    public bool GraficosAoPassar {get;set;}=true;
+    public bool Cristal {get;set;}
+    public bool ModoVidro {get;set;}
+    public double Opacidade {get;set;}=.78;
+    public double Sombra {get;set;}=.23;
+    public double SombraHorizontal {get;set;}
+    public string CorSombra {get;set;}="#000815";
+    public double Distancia {get;set;}=4;
+    public double Alcance {get;set;}=16;
+    public double Tamanho {get;set;}=1;
+    public double Espaco {get;set;}=10;
+    public double Topo {get;set;}=18;
+    public double Deslocamento {get;set;}
+    public string Posicao {get;set;}="Centro";
+    public string Fundo {get;set;}="#1A2A3F";
+    public string Texto {get;set;}="#F0F5FC";
+    public List<string> Ordem {get;set;}=[];
+    public Dictionary<string,bool> Visiveis {get;set;}=[];
+    public List<Shortcut> Atalhos {get;set;}=[];
+    public static readonly string[] Defaults=["Jogos","ModoJogo","Codex","CPU","GPU","Memoria","Disco","Rede","Bateria","Spotify","Som"];
+    public static string Label(string key)=>key switch {
+        "Memoria"=>"Memória","Disco"=>"C:\\","ModoJogo"=>"Modo Jogo","Bateria"=>"Baterias",_=>key
+    };
+    public Settings Clone()=>JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
+    public void Normalize(){
+        var order=Ordem.Where(Defaults.Contains).Distinct().ToList();
+        if(!order.Contains("Jogos"))order.Insert(0,"Jogos");
+        if(!order.Contains("ModoJogo"))order.Insert(order.IndexOf("Jogos")+1,"ModoJogo");
+        Ordem=order.Union(Defaults).ToList();
+        foreach(var id in Defaults)Visiveis.TryAdd(id,true);
+        Overrides??=[];
+        int initial=ModoVidro?(Cristal?2:1):0;
+        if(VidroJogos is <0 or >2)VidroJogos=initial;
+        if(VidroSom is <0 or >2)VidroSom=initial;
+        TransparenciaJogos=Math.Clamp(TransparenciaJogos,0,80);
+        TransparenciaSom=Math.Clamp(TransparenciaSom,0,80);
+        Opacidade=Math.Clamp(Opacidade,.05,1);
+        Sombra=Math.Clamp(Sombra,0,1);
+        Distancia=Math.Clamp(Distancia,-20,20);
+        SombraHorizontal=Math.Clamp(SombraHorizontal,-20,20);
+        Alcance=Math.Clamp(Alcance,0,30);
+        Tamanho=Math.Clamp(Tamanho,.65,1.45);
+        Espaco=Math.Clamp(Espaco,0,32);
+    }
+}
+
+internal static class Store {
+    public static readonly string DirectoryPath=AppContext.BaseDirectory;
+    public static readonly string Config=Path.Combine(DirectoryPath,"Preferencias.json");
+    public static Settings Load(){
+        if(File.Exists(Config)){
+            var saved=JsonSerializer.Deserialize<Settings>(File.ReadAllText(Config)) ?? new();
+            saved.Normalize();
+            return saved;
+        }
+        var settings=new Settings();
+        settings.Normalize();
+        settings.Visiveis["Codex"]=false;
+        return settings;
+    }
+    public static void Save(Settings settings){
+        var temp=Config+".tmp";
+        try{
+            File.WriteAllText(temp,JsonSerializer.Serialize(settings,new JsonSerializerOptions{WriteIndented=true}));
+            File.Move(temp,Config,true);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+}

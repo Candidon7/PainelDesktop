@@ -1,0 +1,117 @@
+using Windows.Media.Control;
+using System.Runtime.InteropServices.WindowsRuntime;
+
+internal sealed record MediaState(string Title,string Artist,string Album,bool Playing,bool Ready);
+internal sealed class Spotify : IDisposable {
+    GlobalSystemMediaTransportControlsSessionManager? manager;
+    GlobalSystemMediaTransportControlsSession? session;
+    string coverKey="";
+    bool disposed;
+    public event Action? PlaybackChanged;
+    public Color Tint {get;private set;}=Color.Teal;
+    public (float Fraction,TimeSpan Position,TimeSpan Duration)? Timeline(){
+        if(session==null||!State.Ready)return null;
+        try{
+            var timeline=session.GetTimelineProperties();
+            if(timeline==null)return null;
+            var duration=timeline.EndTime-timeline.StartTime;
+            if(duration<=TimeSpan.Zero)return null;
+            var position=timeline.Position-timeline.StartTime;
+            if(State.Playing)position+=DateTimeOffset.UtcNow-timeline.LastUpdatedTime;
+            return (Math.Clamp((float)(position.TotalSeconds/duration.TotalSeconds),0,1),position<TimeSpan.Zero?TimeSpan.Zero:position>duration?duration:position,duration);
+        }catch(System.Runtime.InteropServices.COMException){return null;}
+    }
+    void OnPlaybackChanged(GlobalSystemMediaTransportControlsSession sender,PlaybackInfoChangedEventArgs args)
+        => PlaybackChanged?.Invoke();
+    bool? ReadPlayback(){
+        try{
+            return session?.GetPlaybackInfo()?.PlaybackStatus switch{
+                GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing=>true,
+                GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused or
+                GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped=>false,
+                _=>null
+            };
+        }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or InvalidOperationException){return null;}
+    }
+    public bool UpdatePlayback(){
+        if(ReadPlayback() is not bool playing || playing==State.Playing)return false;
+        State=State with {Playing=playing};
+        return true;
+    }
+    public bool ConfirmPlayback(bool play){
+        if(ReadPlayback()!=play)return false;
+        if(State.Playing!=play)State=State with {Playing=play};
+        return true;
+    }
+    public MediaState State{get;private set;}=new("Abra o Spotify","","",false,false);
+    public Bitmap? Cover{get;private set;}
+    public async Task Refresh(){
+        try{
+            manager??=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            if(disposed)return;
+            var active=manager?.GetSessions()?.FirstOrDefault(s=>s?.SourceAppUserModelId?.Contains("Spotify",StringComparison.OrdinalIgnoreCase)==true);
+            if(session!=active){
+                if(session!=null)session.PlaybackInfoChanged-=OnPlaybackChanged;
+                session=active;
+                if(session!=null)session.PlaybackInfoChanged+=OnPlaybackChanged;
+            }
+            if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();return;}
+            var info=await session.TryGetMediaPropertiesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            if(disposed)return;
+            if(info==null){State=new("Escolha uma faixa","","",false,false);ClearCover();return;}
+            var playing=ReadPlayback()??State.Playing;
+            State=new(string.IsNullOrWhiteSpace(info.Title)?"Escolha uma faixa":info.Title,info.Artist??"",info.AlbumTitle??"",playing,!string.IsNullOrWhiteSpace(info.Title));
+            var key=info.Title+"|"+info.Artist+"|"+info.AlbumTitle;
+            if(coverKey==key)return;
+            ClearCover();
+            var thumbnail=info.Thumbnail;if(thumbnail==null)return;
+            using var source=await thumbnail.OpenReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            if(disposed||source==null||source.Size is 0 or >2097152)return;
+            using var stream=source.AsStreamForRead();
+            using var image=Image.FromStream(stream);
+            const int size=220;
+            using var scaled=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var g=Graphics.FromImage(scaled)){
+                g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                float scale=Math.Min((float)size/image.Width,(float)size/image.Height);
+                float width=image.Width*scale,height=image.Height*scale;
+                g.DrawImage(image,(size-width)/2,(size-height)/2,width,height);
+            }
+            Cover=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var g=Graphics.FromImage(Cover))
+            using(var shape=RoundedButton.Rounded(new Rectangle(0,0,size,size),20))
+            using(var art=new TextureBrush(scaled)){
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.FillPath(art,shape);
+            }
+            Color tint=Color.Teal;
+            float best=0;
+            for(int y=10;y<size;y+=20)for(int x=10;x<size;x+=20){
+                var pixel=scaled.GetPixel(x,y);
+                float score=pixel.GetSaturation()*(1-Math.Abs(pixel.GetBrightness()-.5f)*2);
+                if(score>best){best=score;tint=pixel;}
+            }
+            Tint=tint;
+            coverKey=key;
+        }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or IOException or ArgumentException or InvalidOperationException){
+            if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();}
+        }
+    }
+    public bool HasSession=>session!=null;
+    public async Task<bool> Command(string action,bool play=false){
+        var target=session;
+        if(target==null)return false;
+        try{
+            var command=action switch{
+                "Anterior"=>target.TrySkipPreviousAsync(),
+                "Próxima"=>target.TrySkipNextAsync(),
+                _=>play?target.TryPlayAsync():target.TryPauseAsync()
+            };
+            return await command.AsTask().WaitAsync(TimeSpan.FromMilliseconds(650));
+        }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or InvalidOperationException or NullReferenceException){return false;}
+    }
+    void ClearCover(){ Tint=Color.Teal;Cover?.Dispose();Cover=null;coverKey=""; }
+    public void Dispose(){disposed=true;if(session!=null)session.PlaybackInfoChanged-=OnPlaybackChanged;ClearCover();}
+}
+
+
