@@ -6,7 +6,7 @@
 
 Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e rede, controle a música e escolha a saída de som sem substituir a barra de tarefas.
 
-**[Guia visual em PDF · Prévia da versão 1.1](docs/Guia-Painel-Desktop.pdf)** — Conheça os 11 blocos, os controles e as unidades de medida. Alguns recursos ainda não estão na versão 1.0.
+**[Guia visual em PDF](docs/Guia-Painel-Desktop.pdf)** — Conheça os blocos, os controles e as unidades de medida. A captura inclui uma prévia do Clima, planejado para a 1.2.
 
 **[Baixar para Windows x64](https://github.com/Candidon7/PainelDesktop/releases/latest/download/PainelDesktop-Windows-x64.zip)** · [Manual](MANUAL.md) · [Versões](https://github.com/Candidon7/PainelDesktop/releases)
 
@@ -17,12 +17,12 @@ Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e
 | Para usar | O que instalar ou configurar |
 | --- | --- |
 | Painel básico | Windows 11 x64 e [.NET Desktop Runtime 10 x64](https://dotnet.microsoft.com/pt-br/download/dotnet/10.0). Escolha **Desktop Runtime**. |
-| Temperaturas e carga da GPU | [HWiNFO64](https://www.hwinfo.com/download/) com sensores ativos e **Shared Memory Support** habilitado. A disponibilidade varia conforme o hardware. |
+| Temperaturas | [HWiNFO64](https://www.hwinfo.com/download/) com sensores ativos e **Shared Memory Support** habilitado. A disponibilidade varia conforme o hardware. |
 | Baterias de mouse, headset e controles | **[BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)** em execução, em versão compatível que atualize o arquivo WirelessBattery descrito no [manual](MANUAL.md). |
 | Música | Spotify para Windows com sessão de mídia ativa. Favoritos e comandos alternativos dependem de spotify_cli.exe. |
 | Limite do Codex | Sessões locais compatíveis. Esse indicador começa desligado. |
 
-HWiNFO e BatteryHub são opcionais e instalados separadamente. Oculte os blocos que não usa em **Personalizar painéis → Painéis**.
+Quando o HWiNFO não fornece dados da GPU, o painel pode mostrar a atividade pelo contador do Windows. HWiNFO e BatteryHub são opcionais e instalados separadamente. Oculte os blocos que não usa em **Personalizar painéis → Painéis**.
 
 ## Primeiros passos
 
@@ -53,6 +53,8 @@ Com o SDK .NET 10 instalado no Windows, execute na raiz do projeto:
 O aplicativo usa C# e Windows Forms. Os arquivos compilados ficam em bin/Release. Preserve a privacidade dos seus dados evitando compartilhar preferências, diagnósticos e histórico local.
 
 ## Ajuda e feedback
+
+No aplicativo, abra **Personalizar painéis → Suporte** para consultar atualizações e copiar um diagnóstico técnico que você pode revisar antes de compartilhar.
 
 - [Relatar um erro](https://github.com/Candidon7/PainelDesktop/issues/new?template=erro.yml)
 - [Sugerir uma funcionalidade](https://github.com/Candidon7/PainelDesktop/issues/new?template=recurso.yml)

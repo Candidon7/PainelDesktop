@@ -5,6 +5,7 @@ using System.Text.Json;
 internal sealed record Shortcut(string Name,string File,string? Group=null);
 
 internal sealed class Settings {
+    public double Reflexo {get;set;}=100;
     public int VidroJogos {get;set;}=-1;
     public int VidroSom {get;set;}=-1;
     public double TransparenciaJogos {get;set;}=25;

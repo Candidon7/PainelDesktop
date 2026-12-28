@@ -17,12 +17,17 @@ internal sealed class Sampler : IDisposable {
     int? capacity;
     Reading codex=new(["Codex —"]), batteries=new([]);
     readonly DiskCounters io;
+    readonly GpuCounters gpuCounters=new();
     public Sampler(){io=new(disk.TrimEnd('\\'));}
     static string F(double? x,string unit,string format="0")=>x.HasValue?x.Value.ToString(format)+unit:"—";
     public Dictionary<string,Reading> Read(IReadOnlyDictionary<string,bool>? visible=null){
         bool Enabled(string key)=>visible==null||visible.TryGetValue(key,out bool enabled)&&enabled;
         var os=Enabled("CPU")||Enabled("Memoria")?DesktopMetrics.SystemValues():EmptySystem;
         var t=Enabled("CPU")||Enabled("GPU")||Enabled("Disco")?DesktopMetrics.Sensors():EmptySensors;
+        double? gpuLoad=t[1];
+        if(Enabled("GPU") && t[1]==null && t[2]==null && t[3]==null)
+            gpuLoad=gpuCounters.Read();
+        else gpuCounters.Dispose();
         var now=DateTime.UtcNow;
         if(Enabled("Disco")&&now>=nextCapacity){
             nextCapacity=now.AddSeconds(30);
@@ -38,7 +43,7 @@ internal sealed class Sampler : IDisposable {
         var (read,write)=Enabled("Disco")?io.Read():(null,null);
         return new(){
             ["CPU"]=new([F(os[0],"%"),F(t[0]," °C"),"PCH "+F(t[5]," °C")]),
-            ["GPU"]=new([F(t[1],"%"),F(t[2]," °C"),"HS "+F(t[3]," °C")]),
+            ["GPU"]=new([F(gpuLoad,"%"),F(t[2]," °C"),"HS "+F(t[3]," °C")]),
             ["Memoria"]=new([F(os[1],"%"),F(os[2]," GB","0.0")],(int)Math.Round(os[1])),
             ["Disco"]=new([F(t[4]," °C"),"L "+F(read/1e6," MB/s","0.0"),"G "+F(write/1e6," MB/s","0.0")],capacity),
             ["Rede"]=new(["↓ "+F(rx*8/1e6," Mb/s","0.00"),"↑ "+F(tx*8/1e6," Mb/s","0.00")]),
@@ -128,7 +133,7 @@ internal sealed class Sampler : IDisposable {
             !window.TryGetProperty("used_percent",out var percent)||!percent.TryGetDouble(out double used))return null;
         return (int)Math.Round(100-Math.Clamp(used,0,100));
     }
-    public void Dispose()=>io.Dispose();
+    public void Dispose(){io.Dispose();gpuCounters.Dispose();}
 }
 
 internal sealed class DiskCounters : IDisposable {

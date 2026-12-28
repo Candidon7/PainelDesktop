@@ -15,7 +15,7 @@ Em Temas, escolha o destino e passe o mouse sobre as cores para experimentar na 
 
 ## HWiNFO64 e BatteryHub
 
-Para temperaturas e carga da GPU, abra os sensores do HWiNFO64 e ative Shared Memory Support (suporte à memória compartilhada). Deixe os sensores em execução. Se as leituras sumirem, confira se o compartilhamento continua ativo. O painel ignora dados com mais de 30 segundos. CPU, RAM, rede e espaço ocupado no disco usam dados do Windows.
+Para temperaturas e leituras da GPU fornecidas pelo HWiNFO, abra os sensores do HWiNFO64 e ative Shared Memory Support (suporte à memória compartilhada). Deixe os sensores em execução. Se as leituras sumirem, confira se o compartilhamento continua ativo. O painel ignora dados com mais de 30 segundos. CPU, RAM, rede e espaço ocupado no disco usam dados do Windows. Quando não há nenhuma leitura da GPU pelo HWiNFO, o painel tenta mostrar a utilização do motor gráfico mais ocupado, de acordo com os contadores do Windows. As temperaturas continuam dependentes dos sensores disponíveis.
 
 Para as baterias, mantenha o [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) em execução. Antes de usar o painel, confira se o arquivo abaixo existe e é atualizado. A instalação padrão pode precisar de uma integração adicional. É necessária uma versão ou integração que atualize %LOCALAPPDATA%\WirelessBattery\status.json. O painel usa os campos updated e devices. Só aparecem dispositivos conectados com live ativo e porcentagem válida. O bloco fica oculto se os dados estiverem ausentes ou tiverem três minutos ou mais. A compatibilidade varia por dispositivo. Não é necessário mostrar os ícones do BatteryHub na barra do Windows.
 
@@ -24,3 +24,10 @@ Para as baterias, mantenha o [BatteryHub](https://github.com/krisgfx9/Wireless-D
 A biblioteca começa vazia. Em Personalizar painéis → Atalhos, escolha o grupo de jogos e clique em Adicionar… para selecionar seus atalhos. Salve e feche. O grupo Modo Jogo também exige atalhos próprios. Use apenas arquivos de confiança.
 
 Feche o painel pela bandeja antes de atualizar e guarde uma cópia da pasta. Preferencias.json, Biblioteca.json e Tema anterior.json podem conter caminhos e escolhas pessoais. Não publique sua pasta de uso. O indicador opcional do Codex lê dados de limite das sessões locais e começa desligado.
+
+
+## Ajuda e suporte
+
+Em Personalizar painéis → Suporte, acesse os formulários e verifique se há uma nova versão. Você pode revisar e copiar o diagnóstico antes de colar em um relato público. A cópia inclui versões, resolução, escala e categorias de falhas da sessão. O aplicativo não envia o diagnóstico automaticamente.
+
+Em Aparência, ajuste Reflexo do cristal para controlar o brilho do acabamento Vidro cristal.

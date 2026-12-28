@@ -120,11 +120,12 @@ internal sealed partial class SettingsForm : Form {
             ("Posição","Posicione os blocos na área de trabalho.",PositionPage()),
             ("Menus","Ajuste cada menu separadamente. Aplique e reabra o menu para conferir.",MenusPage()),
             ("Temas","Escolha um visual para a barra inteira ou para um bloco.",ThemesPage(current)),
-            ("Atalhos","Adicione, renomeie, remova ou reordene os ícones.",ShortcutsPage())
+            ("Atalhos","Adicione, renomeie, remova ou reordene os ícones.",ShortcutsPage()),
+            ("Suporte","Escolha um formulário ou revise o diagnóstico antes de compartilhar.",SupportPage())
         };
         FormClosed+=(_,_)=>{foreach(var item in sections)item.View.Dispose();};
         var navigation=new List<Button>();
-        string[] glyphs=["\uE713","\uECA5","\uE790","\uE793","\uE8B0","\uE700","\uE771","\uE71B"];
+        string[] glyphs=["\uE713","\uECA5","\uE790","\uE793","\uE8B0","\uE700","\uE771","\uE71B","\uE897"];
         nav.SizeChanged+=(_,_)=>Round(nav);
         section.SizeChanged+=(_,_)=>Round(section);
         var searchBox=new Panel{Size=new(177,38),Margin=new Padding(0,0,0,8),BackColor=Line};
@@ -137,7 +138,7 @@ internal sealed partial class SettingsForm : Form {
         searchBox.Click+=(_,_)=>search.Focus();
         string[] tags=["windows início inicialização gráficos histórico","spotify música som volume bateria cpu gpu disco rede memória codex",
             "vidro glass opacidade fonte altura largura","blur desfoque horizontal vertical","alinhamento margem deslocamento",
-            "jogos som vidro glass transparência","paleta claro escuro branco","jogos adicionar remover ícones"];
+            "jogos som vidro glass transparência","paleta claro escuro branco","jogos adicionar remover ícones","ajuda erro suporte diagnóstico feedback sugestão github atualização"];
         var groups=new List<Label>();
         void SelectSection(int index){
             panelBody.SuspendLayout();
@@ -151,7 +152,7 @@ internal sealed partial class SettingsForm : Form {
             panelBody.Controls.Add(sections[index].View);
             panelBody.ResumeLayout();
             if(sections[index].Name=="Atalhos" && shortcuts.Items.Count==0)FillShortcuts();
-            sectionTitle.Text=sections[index].Name;description.Text=sections[index].Description;
+            sectionTitle.Text=index==8?"Ajuda e suporte":sections[index].Name;description.Text=sections[index].Description;
             for(int i=0;i<navigation.Count;i++){
                 navigation[i].BackColor=i==index?Color.FromArgb(33,65,95):Surface;
                 navigation[i].ForeColor=i==index?Color.FromArgb(165,220,255):Paper;
@@ -201,12 +202,12 @@ internal sealed partial class SettingsForm : Form {
                 }
             }
         };
-        ShowGames=()=>{search.Clear();group.SelectedIndex=0;SelectSection(sections.Length-1);shortcuts.Focus();};
+        ShowGames=()=>{search.Clear();group.SelectedIndex=0;SelectSection(Array.FindIndex(sections,s=>s.Name=="Atalhos"));shortcuts.Focus();};
         SelectSection(1);UpdateSummary();previewDelay.Stop();Shown+=(_,_)=>navigation[1].Focus();
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,8,0,0)};
         actions.Controls.Add(Button("Salvar e fechar",()=>{
             try{model.Normalize();ThemeProfile.Backup(current);save(model.Clone());Startup.Set(startWithWindows.Checked);Saved=true;Close();}
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException){MessageBox.Show(this,e.Message,"Salvar preferências");}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException){Support.Record(Support.Area.Preferencias,e);MessageBox.Show(this,e.Message,"Salvar preferências");}
         },true));
         var notice=new System.Windows.Forms.Timer{Interval=2200};
         notice.Tick+=(_,_)=>{notice.Stop();UpdateSummary();};
@@ -422,6 +423,7 @@ internal sealed partial class SettingsForm : Form {
         }
         SelectStyle(model.ModoVidro?(model.Cristal?2:1):0);
         rows.Controls.Add(SettingRow("Acabamento",styles));
+        Slider(rows,"Reflexo do cristal",0,150,1,model.Reflexo,v=>model.Reflexo=v,"%");
         ColorRow(rows,"Fundo",model.Fundo,v=>model.Fundo=v);
         ColorRow(rows,"Texto",model.Texto,v=>model.Texto=v);
         Slider(rows,"Opacidade do fundo",5,100,1,model.Opacidade*100,v=>model.Opacidade=v/100,"%");
@@ -438,6 +440,26 @@ internal sealed partial class SettingsForm : Form {
         Slider(rows,"Desfoque",0,30,1,model.Alcance,v=>model.Alcance=v," px");
         page.Controls.Add(rows);return page;
     }
+    Button UpdateButton(){
+        var update=Button("Verificar atualização",()=>{});
+        update.Click+=async (_,_)=>{
+            update.Enabled=false;
+            try{
+                using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(8)};
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.1");
+                using var release=JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/Candidon7/PainelDesktop/releases/latest"));
+                var tag=release.RootElement.GetProperty("tag_name").GetString();
+                if(!Version.TryParse(tag?.TrimStart('v'),out var remote))throw new FormatException();
+                if(update.IsDisposed)return;
+                if(remote>new Version(1,1,0)){
+                    if(MessageBox.Show(this,$"Versão {tag} disponível. Abrir o GitHub?","Atualização",MessageBoxButtons.YesNo)==DialogResult.Yes)
+                        Process.Start(new ProcessStartInfo("https://github.com/Candidon7/PainelDesktop/releases/latest"){UseShellExecute=true})?.Dispose();
+                }else MessageBox.Show(this,$"Nenhuma versão mais recente. Última publicação no GitHub • {tag}","Painel Desktop");
+            }catch(Exception){if(!update.IsDisposed)MessageBox.Show(this,"Não foi possível consultar o GitHub.");}
+            finally{if(!update.IsDisposed)update.Enabled=true;}
+        };
+        return update;
+    }
     Control GeneralPage(){
         var page=ScrollPage();
         var rows=FormRows();rows.Controls.Add(Sample());
@@ -447,7 +469,8 @@ internal sealed partial class SettingsForm : Form {
         var graphs=new MiniSwitch{Width=44,Height=40,Checked=model.GraficosAoPassar,AccessibleName="Gráficos ao passar o mouse sobre CPU e GPU"};
         graphs.CheckedChanged+=(_,_)=>{model.GraficosAoPassar=graphs.Checked;QueuePreview();};
         rows.Controls.Add(SettingRow("Gráficos de CPU e GPU",graphs));
-        rows.Controls.Add(new Label{Text="Passe o mouse sobre CPU ou GPU para ver as últimas 40 leituras.",ForeColor=Accent,AutoSize=true,MaximumSize=new Size(640,0)});
+        var update=UpdateButton();
+        rows.Controls.Add(SettingRow("Painel Desktop 1.1.0",update));
         page.Controls.Add(rows);
         return page;
     }

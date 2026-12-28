@@ -34,6 +34,7 @@ public class DesktopMetrics {
  long end=Math.Max(s+(long)ss*sn,r+(long)rs*rn);if(s<44||r<44||ss<136||rs<292||sn<0||rn<0||end>8388608)return o;
  var b=Bytes(h,(int)end);if(b==null)return o;
  for(int i=0;i<44;i++)if(a[i]!=b[i])return o;
+ var gpus=new Dictionary<int,double?[]>();
  for(int i=0;i<rn;i++){
  int p=r+i*rs,k=BitConverter.ToInt32(b,p+4);if(k<0||k>=sn)continue;
  string group=Name(b,s+k*ss+8),name=Name(b,p+12);
@@ -41,11 +42,21 @@ public class DesktopMetrics {
  if(group.StartsWith("CPU [#0]")&&name=="CPU Package"&&!o[0].HasValue)o[0]=v;
  if(group.StartsWith("S.M.A.R.T.") && group.Contains("["+Environment.GetEnvironmentVariable("SystemDrive")+"]") && name=="Drive Temperature")o[4]=v;
  if(group.Contains("(Intel PCH)") && name=="PCH Temperature")o[5]=v;
- if(group.StartsWith("GPU [#0]")){
- if(name=="GPU Core Load"&&v<=100)o[1]=v;
- if(name=="GPU Temperature")o[2]=v;
- if(name=="GPU Hot Spot Temperature")o[3]=v;
- }}
+ if(!group.StartsWith("GPU [#",StringComparison.OrdinalIgnoreCase))continue;
+ int endIndex=group.IndexOf(']',6);
+ if(endIndex<0||!int.TryParse(group.AsSpan(6,endIndex-6),out int gpuIndex))continue;
+ int metric=name switch {
+   "GPU Core Load" when v<=100=>0,
+   "GPU Temperature"=>1,
+   "GPU Hot Spot Temperature" or "GPU Hotspot Temperature"=>2,
+   _=>-1
+ };
+ if(metric<0)continue;
+ if(!gpus.TryGetValue(gpuIndex,out var readings))gpus.Add(gpuIndex,readings=new double?[3]);
+ readings[metric]??=v;
+ }
+ var gpu=gpus.OrderByDescending(pair=>pair.Value.Count(value=>value.HasValue)).ThenBy(pair=>pair.Key).FirstOrDefault().Value;
+ if(gpu!=null)Array.Copy(gpu,0,o,1,3);
  }finally{CloseHandle(h);}return o;
  }
 }

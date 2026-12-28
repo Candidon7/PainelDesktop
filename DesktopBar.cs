@@ -208,7 +208,7 @@ internal sealed partial class DesktopBar : Form {
         mediaBusy=true;
         var before=spotify.State;
         var previousCover=spotify.Cover;
-        nextMedia=DateTime.UtcNow.AddSeconds(2);
+        nextMedia=DateTime.UtcNow.AddSeconds(spotify.HasSession && spotify.Cover!=null ? 5 : 2);
         try{
             await spotify.Refresh();
             if(!IsDisposed && spotify.State.Playing)audio.FindSpotify();
@@ -219,7 +219,7 @@ internal sealed partial class DesktopBar : Form {
         if(!IsDisposed&&previousCover!=spotify.Cover&&spotify.Cover!=null)StartMediaEffect(ref artStart);
         if(!IsDisposed && (before!=spotify.State || previousCover!=spotify.Cover)){UpdateMotion();Render();}
     }
-    static void LogMediaError(Exception ex){
+    static void LogMediaError(Exception ex){Support.Record(Support.Area.Spotify,ex);
         try{File.WriteAllText(Path.Combine(Store.DirectoryPath,"Spotify-erro.log"),DateTime.Now+Environment.NewLine+ex);}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
     }
@@ -450,7 +450,7 @@ internal sealed partial class DesktopBar : Form {
         shadows.Draw(g,box,current);
         var opacity=look?.Opacity??current.Opacidade;
         if(look==null?current.ModoVidro:look.Style!=0){
-            DrawGlass(g,box,box.Height/2,fill,(float)opacity,0,look==null?current.Cristal:look.Style==2);
+            DrawGlass(g,box,box.Height/2,fill,(float)opacity,0,look==null?current.Cristal:look.Style==2,current.Reflexo);
             return;
         }
         Fill(g,box,box.Height/2,Alpha(fill,(int)(opacity*255)));
@@ -458,7 +458,7 @@ internal sealed partial class DesktopBar : Form {
     }
 
     void DrawGlass(Graphics g,RectangleF box,float radius,Color tint,float opacity,int minimumAlpha)=>DrawGlass(g,box,radius,tint,opacity,minimumAlpha,current.Cristal);
-    static void DrawGlass(Graphics g,RectangleF box,float radius,Color tint,float opacity,int minimumAlpha,bool crystal){
+    static void DrawGlass(Graphics g,RectangleF box,float radius,Color tint,float opacity,int minimumAlpha,bool crystal,double reflection=100){
         bool light=tint.GetBrightness()>.68f;
         int alpha=Math.Clamp((int)(80+(light?145:125)*opacity),minimumAlpha,225);
         if(crystal)alpha=Math.Max(minimumAlpha,alpha-(light?12:48));
@@ -486,7 +486,7 @@ internal sealed partial class DesktopBar : Form {
                         Color.FromArgb(34,Color.LightSkyBlue),Color.FromArgb(70,Color.White)]
                 }
             };
-            g.FillPath(sheen,shape);
+            var blend=sheen.InterpolationColors; blend.Colors=blend.Colors.Select(c=>Alpha(c,(int)(c.A*Math.Clamp(reflection,0,150)/100))).ToArray(); sheen.InterpolationColors=blend; g.FillPath(sheen,shape);
         }
         var rim=RectangleF.Inflate(box,-.65f,-.65f);
         using var rimPath=Rounded(rim,radius-.65f);

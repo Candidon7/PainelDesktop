@@ -23,6 +23,14 @@ internal sealed class Spotify : IDisposable {
     }
     void OnPlaybackChanged(GlobalSystemMediaTransportControlsSession sender,PlaybackInfoChangedEventArgs args)
         => PlaybackChanged?.Invoke();
+    void OnTrackChanged(GlobalSystemMediaTransportControlsSession sender,MediaPropertiesChangedEventArgs args)
+        => PlaybackChanged?.Invoke();
+    void Detach(){
+        if(session==null)return;
+        try{session.PlaybackInfoChanged-=OnPlaybackChanged;session.MediaPropertiesChanged-=OnTrackChanged;}
+        catch(System.Runtime.InteropServices.COMException){}
+        session=null;
+    }
     bool? ReadPlayback(){
         try{
             return session?.GetPlaybackInfo()?.PlaybackStatus switch{
@@ -44,16 +52,16 @@ internal sealed class Spotify : IDisposable {
         return true;
     }
     public MediaState State{get;private set;}=new("Abra o Spotify","","",false,false);
-    public Bitmap? Cover{get;private set;}
+    string? failedKey; DateTime retryArt; public Bitmap? Cover{get;private set;}
     public async Task Refresh(){
         try{
             manager??=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
             if(disposed)return;
             var active=manager?.GetSessions()?.FirstOrDefault(s=>s?.SourceAppUserModelId?.Contains("Spotify",StringComparison.OrdinalIgnoreCase)==true);
             if(session!=active){
-                if(session!=null)session.PlaybackInfoChanged-=OnPlaybackChanged;
+                Detach();
                 session=active;
-                if(session!=null)session.PlaybackInfoChanged+=OnPlaybackChanged;
+                if(session!=null){session.PlaybackInfoChanged+=OnPlaybackChanged;session.MediaPropertiesChanged+=OnTrackChanged;}
             }
             if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();return;}
             var info=await session.TryGetMediaPropertiesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
@@ -62,7 +70,7 @@ internal sealed class Spotify : IDisposable {
             var playing=ReadPlayback()??State.Playing;
             State=new(string.IsNullOrWhiteSpace(info.Title)?"Escolha uma faixa":info.Title,info.Artist??"",info.AlbumTitle??"",playing,!string.IsNullOrWhiteSpace(info.Title));
             var key=info.Title+"|"+info.Artist+"|"+info.AlbumTitle;
-            if(coverKey==key)return;
+            if(coverKey==key)return; if(coverKey!="")ClearCover(); if( (key==failedKey && DateTime.UtcNow<retryArt))return; failedKey=key;retryArt=DateTime.UtcNow.AddSeconds(3);
             ClearCover();
             var thumbnail=info.Thumbnail;if(thumbnail==null)return;
             using var source=await thumbnail.OpenReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
@@ -91,7 +99,7 @@ internal sealed class Spotify : IDisposable {
                 float score=pixel.GetSaturation()*(1-Math.Abs(pixel.GetBrightness()-.5f)*2);
                 if(score>best){best=score;tint=pixel;}
             }
-            Tint=tint;
+            failedKey=null;Tint=tint;
             coverKey=key;
         }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or IOException or ArgumentException or InvalidOperationException){
             if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();}
@@ -111,7 +119,7 @@ internal sealed class Spotify : IDisposable {
         }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or InvalidOperationException or NullReferenceException){return false;}
     }
     void ClearCover(){ Tint=Color.Teal;Cover?.Dispose();Cover=null;coverKey=""; }
-    public void Dispose(){disposed=true;if(session!=null)session.PlaybackInfoChanged-=OnPlaybackChanged;ClearCover();}
+    public void Dispose(){disposed=true;Detach();ClearCover();}
 }
 
 
