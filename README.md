@@ -8,6 +8,8 @@ Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e
 
 **[Baixar para Windows x64](https://github.com/Candidon7/PainelDesktop/releases/latest/download/PainelDesktop-Windows-x64.zip)** · [Manual](MANUAL.md) · [Versões](https://github.com/Candidon7/PainelDesktop/releases)
 
+![Barra de jogos, CPU, GPU, RAM e rede com dados de exemplo](imagens/barra.png)
+
 ## Requisitos
 
 | Para usar | O que instalar ou configurar |
@@ -35,6 +37,10 @@ A versão pública não inclui jogos, ROMs, emuladores, atalhos pessoais ou scri
 - Passe o mouse sobre CPU ou GPU para consultar até 40 leituras recentes.
 - Use Ctrl+K para localizar uma configuração e Ctrl+F para buscar jogos.
 - Use a roda sobre o volume para ajustar o som em passos de dois pontos.
+
+## Personalização
+
+![Seleção de temas e transparência em uma instalação com zero atalhos](imagens/temas.png)
 
 ## Compilar
 
