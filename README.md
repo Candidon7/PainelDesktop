@@ -49,3 +49,12 @@ Com o SDK .NET 10 instalado no Windows, execute na raiz do projeto:
     dotnet build PainelDesktop.csproj -c Release
 
 O aplicativo usa C# e Windows Forms. Os arquivos compilados ficam em bin/Release. Preserve a privacidade dos seus dados evitando compartilhar preferências, diagnósticos e histórico local.
+
+## Ajuda e feedback
+
+- [Relatar um erro](https://github.com/Candidon7/PainelDesktop/issues/new?template=erro.yml)
+- [Sugerir uma funcionalidade](https://github.com/Candidon7/PainelDesktop/issues/new?template=recurso.yml)
+- [Sugerir uma melhoria visual](https://github.com/Candidon7/PainelDesktop/issues/new?template=visual.yml)
+- [Pedir ajuda](https://github.com/Candidon7/PainelDesktop/issues/new?template=ajuda.yml)
+
+Consulte os [relatos existentes](https://github.com/Candidon7/PainelDesktop/issues) antes de abrir um novo. As conversas são públicas. Revise capturas de tela e remova dados pessoais.

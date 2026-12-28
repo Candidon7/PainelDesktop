@@ -1,0 +1,27 @@
+name: "Pedir ajuda"
+description: "Tire dúvidas de instalação, configuração e uso."
+title: "[Ajuda] "
+body:
+  - type: markdown
+    attributes:
+      value: "Este relato será público. Confira se já existe um tópico parecido. Remova dados pessoais, caminhos, chaves e informações privadas de textos e imagens."
+  - type: textarea
+    id: contexto
+    attributes:
+      label: "Em que você precisa de ajuda?"
+      description: "Diga o que está tentando fazer e em qual etapa parou."
+    validations:
+      required: true
+  - type: textarea
+    id: detalhes
+    attributes:
+      label: "O que você já tentou?"
+      description: "Se houve uma mensagem de erro, remova dados pessoais antes de colar."
+    validations:
+      required: false
+  - type: textarea
+    id: ambiente
+    attributes:
+      label: "Informações técnicas (opcional)"
+      description: "Se for útil, informe a versão do painel e do Windows. Em versões com Ajuda e suporte, revise o diagnóstico antes de colar. Evite anexar logs completos."
+      render: text

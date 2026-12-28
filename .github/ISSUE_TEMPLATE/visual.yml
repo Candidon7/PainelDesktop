@@ -1,0 +1,27 @@
+name: "Sugerir uma melhoria visual"
+description: "Ajude a melhorar o visual, a legibilidade ou a acessibilidade."
+title: "[Visual] "
+body:
+  - type: markdown
+    attributes:
+      value: "Este relato será público. Confira se já existe um tópico parecido. Remova dados pessoais, caminhos, chaves e informações privadas de textos e imagens."
+  - type: textarea
+    id: contexto
+    attributes:
+      label: "Qual parte da interface?"
+      description: "Indique o bloco, tema e, se souber, a escala da tela."
+    validations:
+      required: true
+  - type: textarea
+    id: detalhes
+    attributes:
+      label: "O que mudaria?"
+      description: "Explique o que dificulta o uso e como gostaria que ficasse."
+    validations:
+      required: true
+  - type: textarea
+    id: ambiente
+    attributes:
+      label: "Informações técnicas (opcional)"
+      description: "Se for útil, informe a versão do painel e do Windows. Em versões com Ajuda e suporte, revise o diagnóstico antes de colar. Evite anexar logs completos."
+      render: text

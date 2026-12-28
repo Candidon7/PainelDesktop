@@ -1,0 +1,27 @@
+name: "Relatar um erro"
+description: "Algo travou, desapareceu ou funcionou de forma inesperada."
+title: "[Erro] "
+body:
+  - type: markdown
+    attributes:
+      value: "Este relato será público. Confira se já existe um tópico parecido. Remova dados pessoais, caminhos, chaves e informações privadas de textos e imagens."
+  - type: textarea
+    id: contexto
+    attributes:
+      label: "Como reproduzir o erro?"
+      description: "Liste os passos, começando pelo painel ou menu usado."
+    validations:
+      required: true
+  - type: textarea
+    id: detalhes
+    attributes:
+      label: "O que aconteceu?"
+      description: "Compare o resultado esperado com o que apareceu na tela."
+    validations:
+      required: true
+  - type: textarea
+    id: ambiente
+    attributes:
+      label: "Informações técnicas (opcional)"
+      description: "Se for útil, informe a versão do painel e do Windows. Em versões com Ajuda e suporte, revise o diagnóstico antes de colar. Evite anexar logs completos."
+      render: text

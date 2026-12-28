@@ -1,0 +1,27 @@
+name: "Sugerir uma funcionalidade"
+description: "Proponha um recurso para o painel."
+title: "[Ideia] "
+body:
+  - type: markdown
+    attributes:
+      value: "Este relato será público. Confira se já existe um tópico parecido. Remova dados pessoais, caminhos, chaves e informações privadas de textos e imagens."
+  - type: textarea
+    id: contexto
+    attributes:
+      label: "Que problema você quer resolver?"
+      description: "Conte uma situação em que sentiu falta desse recurso."
+    validations:
+      required: true
+  - type: textarea
+    id: detalhes
+    attributes:
+      label: "Como o recurso funcionaria?"
+      description: "Descreva o que você gostaria de fazer e o resultado."
+    validations:
+      required: true
+  - type: textarea
+    id: ambiente
+    attributes:
+      label: "Informações técnicas (opcional)"
+      description: "Se for útil, informe a versão do painel e do Windows. Em versões com Ajuda e suporte, revise o diagnóstico antes de colar. Evite anexar logs completos."
+      render: text
