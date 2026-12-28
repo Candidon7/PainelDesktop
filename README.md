@@ -38,7 +38,7 @@ A versão pública não inclui jogos, ROMs, emuladores, atalhos pessoais ou scri
 
 - Passe o mouse sobre CPU ou GPU para consultar até 40 leituras recentes.
 - Use Ctrl+K para localizar uma configuração e Ctrl+F para buscar jogos.
-- Use a roda sobre o volume para ajustar o som em passos de dois pontos.
+- Passe o mouse sobre o card **Som** e gire a roda, sem clicar. Cada passo aumenta ou diminui o volume em dois pontos percentuais.
 
 ## Personalização
 

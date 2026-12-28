@@ -10,7 +10,7 @@ Em Temas, escolha o destino e passe o mouse sobre as cores para experimentar na 
 ## Barra
 - CPU e GPU mostram o histórico de até 40 leituras de uso enquanto o ponteiro está sobre o painel. Afaste o mouse para rever as temperaturas. Sensores dependem da configuração local do HWiNFO.
 - Jogos abre a biblioteca. Digite para filtrar ou use Ctrl+F. Esc limpa e depois fecha. Use as setas e Enter. Clique com o botão direito para favoritar. Para ordenar, limpe a busca e arraste em Todos. Gerencie os caminhos em Atalhos. Os jogos, scripts e ícones pessoais não acompanham a distribuição.
-- Em Som, clique na saída desejada. A troca também afeta comunicações do Windows. A roda sobre o volume altera dois pontos por passo. As setas alteram um ponto. Esc fecha.
+- Em Som, clique na saída desejada. A troca também afeta comunicações do Windows. Gire a roda sobre qualquer parte do card Som, sem clicar, ou sobre o controle de volume. Cada passo para cima aumenta o volume em dois pontos percentuais e cada passo para baixo diminui em dois. As setas alteram um ponto. Esc fecha.
 - Spotify depende do aplicativo e da sessão de mídia do Windows. Favoritos e alguns comandos dependem de spotify_cli.exe. O painel de baterias usa dados locais do WirelessBattery. O indicador Codex depende de sessões locais. Oculte integrações que você não usa.
 
 ## HWiNFO64 e BatteryHub

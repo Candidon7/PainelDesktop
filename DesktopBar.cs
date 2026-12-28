@@ -5,12 +5,13 @@ using System.Runtime.InteropServices;
 using Timer=System.Windows.Forms.Timer;
 
 internal sealed partial class DesktopBar : Form {
-    record Hit(RectangleF Area,string Hint,Action? Action,bool IsShortcut=false,bool IsMedia=false);
+    record Hit(RectangleF Area,string Hint,Action? Action,bool IsShortcut=false,bool IsMedia=false,bool IsSound=false);
     record Card(string Key,float Width,Shortcut[] Items,Reading? Reading);
     readonly EventWaitHandle configureEvent;
     readonly Sampler sampler=new();
     readonly Spotify spotify=new();
     readonly SystemAudio audio=new();
+    VolumeWheel soundWheel;
     SoundPanel? soundPanel;
     SoundState sound=new(0,false,null);
     readonly Timer samples=new(){Interval=1000}, motion=new(){Interval=110}, pointerWatch=new(){Interval=80}, shortcutMotion=new(){Interval=16};
@@ -70,6 +71,7 @@ internal sealed partial class DesktopBar : Form {
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         tray=new NotifyIcon{Icon=Icon,Text="Painel Desktop",ContextMenuStrip=menu,Visible=true};
         tray.DoubleClick+=(_,_)=>Configure();
+        MouseWheel+=AdjustSound;
         MouseMove+=(_,e)=>MovePointer(e.Location);
         MouseLeave+=(_,_)=>{if(!Capture)MovePointer(new Point(-1,-1));};
         MouseDown+=(_,e)=>{if(e.Button!=MouseButtons.Left)return;pressed=At(e.Location)?.Hint??"";Capture=pressed.Length>0;Render();};
@@ -229,8 +231,22 @@ internal sealed partial class DesktopBar : Form {
         if(!active&&motion.Enabled)motion.Stop();
     }
     Hit? At(Point location)=>hits.LastOrDefault(hit=>hit.Area.Contains(location.X/ratio,location.Y/ratio));
+    void AdjustSound(object? sender,MouseEventArgs e){
+        if(At(e.Location)?.IsSound!=true)return;
+        if(e is HandledMouseEventArgs handled)handled.Handled=true;
+        int change=soundWheel.Consume(e.Delta);
+        if(change==0)return;
+        sound=audio.Read();
+        if(sound.Device!=null){
+            try{audio.SetVolume(sound.Volume+change);}
+            catch(COMException){/* A saída pode ter sido desconectada. */}
+            sound=audio.Read();
+        }
+        Render();
+    }
     void MovePointer(Point location){
         var hit=At(location);
+        if(hit?.IsSound!=true)soundWheel=default;
         var text=hit?.Hint??"";
         SetActiveShortcut(hit?.IsShortcut==true?text:"");
         Cursor=hit?.Action!=null?Cursors.Hand:Cursors.Default;
@@ -690,7 +706,7 @@ internal sealed partial class DesktopBar : Form {
                 g.DrawEllipse(speaker,x+5.4f,y+1,1.2f,1.2f);
             }
         }
-        hits.Add(new(box,sound.OutputName??"Volume e dispositivo de saída",()=>OpenSound(box)));
+        hits.Add(new(box,sound.OutputName??"Volume e dispositivo de saída",()=>OpenSound(box),IsSound:true));
     }
     void OpenSound(RectangleF box){
         if(soundPanel!=null){soundPanel.Close();return;}
