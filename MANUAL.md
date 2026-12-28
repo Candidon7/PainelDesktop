@@ -17,7 +17,7 @@ Em Temas, escolha o destino e passe o mouse sobre as cores para experimentar na 
 
 Para temperaturas e carga da GPU, abra os sensores do HWiNFO64 e ative Shared Memory Support (suporte à memória compartilhada). Deixe os sensores em execução. Se as leituras sumirem, confira se o compartilhamento continua ativo. O painel ignora dados com mais de 30 segundos. CPU, RAM, rede e espaço ocupado no disco usam dados do Windows.
 
-Para as baterias, mantenha o BatteryHub em execução. É necessária uma versão ou integração que atualize %LOCALAPPDATA%\WirelessBattery\status.json. O painel usa os campos updated e devices. Só aparecem dispositivos conectados com live ativo e porcentagem válida. O bloco fica oculto se os dados estiverem ausentes ou tiverem três minutos ou mais. A compatibilidade varia por dispositivo. Não é necessário mostrar os ícones do BatteryHub na barra do Windows.
+Para as baterias, mantenha o [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) em execução. Antes de usar o painel, confira se o arquivo abaixo existe e é atualizado. A instalação padrão pode precisar de uma integração adicional. É necessária uma versão ou integração que atualize %LOCALAPPDATA%\WirelessBattery\status.json. O painel usa os campos updated e devices. Só aparecem dispositivos conectados com live ativo e porcentagem válida. O bloco fica oculto se os dados estiverem ausentes ou tiverem três minutos ou mais. A compatibilidade varia por dispositivo. Não é necessário mostrar os ícones do BatteryHub na barra do Windows.
 
 ## Seus jogos e dados
 
