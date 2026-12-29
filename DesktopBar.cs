@@ -61,6 +61,7 @@ internal sealed partial class DesktopBar : Form {
                 if(IsDisposed)return;
                 if(spotify.UpdatePlayback()){if(spotify.State.Playing)audio.FindSpotify();UpdateMotion();Render();}
                 nextMedia=DateTime.MinValue;
+                if(current?.Visiveis["Spotify"]==true&&!mediaBusy)_=RefreshMedia();
             }));}catch(InvalidOperationException) when(IsDisposed||Disposing||!IsHandleCreated){}
         };
         saved=config.Clone();current=config;
@@ -386,11 +387,11 @@ internal sealed partial class DesktopBar : Form {
                 }
                 cards.Add(new(id,width,[],null));
             }
-            else if(id=="Som")cards.Add(new(id,91,[],null));
+            else if(id=="Som")cards.Add(new(id,98,[],null));
             else{
                 var data=values.GetValueOrDefault(id);
                 if(id=="Bateria" && data?.Devices is not {Length:>0})continue;
-                float width=id switch{"CPU"=>216,"GPU"=>220,"Memoria"=>142,"Disco"=>250,"Rede"=>205,
+                float width=id switch{"CPU"=>216,"GPU"=>220,"Memoria"=>142,"Disco"=>264,"Rede"=>205,
                     "Codex"=>142,"Bateria"=>12+76*data!.Devices!.Length,_=>140};
                 cards.Add(new(id,width,[],data));
             }
@@ -689,14 +690,14 @@ internal sealed partial class DesktopBar : Form {
             g.DrawArc(speaker,icon.X+9,icon.Y+4,6,8,-65,130);
             if(sound.Volume>50)g.DrawArc(speaker,icon.X+7,icon.Y+1,12,14,-55,110);
         }
-        DrawText(g,sound.Device==null?"—":sound.Muted?"Mudo":sound.Volume+"%",bold,ink,new(box.X+34,box.Y,34,box.Height));
+        DrawText(g,sound.Device==null?"—":sound.Muted?"Mudo":sound.Volume+"%",sound.Muted?small:bold,ink,new(box.X+38,box.Y,36,box.Height));
         if(sound.Device!=null){
-            var level=new RectangleF(box.X+33,box.Bottom-6,31,2);
+            var level=new RectangleF(box.X+37,box.Bottom-6,31,2);
             Fill(g,level,1,Alpha(ink,55));
             if(!sound.Muted&&sound.Volume>0)
                 Fill(g,new(level.X,level.Y,Math.Max(1,level.Width*sound.Volume/100),2),1,pale);
-            float x=box.Right-22,y=box.Y+15;
-            if(sound.OutputName?.Contains("JBL",StringComparison.OrdinalIgnoreCase)==true){
+            float x=box.Right-21,y=box.Y+15;
+            if(SystemAudio.IsHeadset(sound.OutputName)){
                 g.DrawArc(speaker,x,y,12,12,180,180);
                 g.DrawRectangle(speaker,x-1,y+5,3,6);
                 g.DrawRectangle(speaker,x+10,y+5,3,6);

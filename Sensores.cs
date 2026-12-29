@@ -39,7 +39,7 @@ public class DesktopMetrics {
  int p=r+i*rs,k=BitConverter.ToInt32(b,p+4);if(k<0||k>=sn)continue;
  string group=Name(b,s+k*ss+8),name=Name(b,p+12);
  double v=BitConverter.ToDouble(b,p+284);if(!(v>=0&&v<=150))continue;
- if(group.StartsWith("CPU [#0]")&&name=="CPU Package"&&!o[0].HasValue)o[0]=v;
+ if(group.StartsWith("CPU [#0]")&&(name=="CPU Package"||name=="CPU (Tctl/Tdie)")&&!o[0].HasValue)o[0]=v;
  if(group.StartsWith("S.M.A.R.T.") && group.Contains("["+Environment.GetEnvironmentVariable("SystemDrive")+"]") && name=="Drive Temperature")o[4]=v;
  if(group.Contains("(Intel PCH)") && name=="PCH Temperature")o[5]=v;
  if(!group.StartsWith("GPU [#",StringComparison.OrdinalIgnoreCase))continue;

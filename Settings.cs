@@ -37,6 +37,7 @@ internal sealed class Settings {
     };
     public Settings Clone()=>JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
     public void Normalize(){
+        Ordem??=[];Visiveis??=[];Atalhos??=[];
         var order=Ordem.Where(Defaults.Contains).Distinct().ToList();
         if(!order.Contains("Jogos"))order.Insert(0,"Jogos");
         if(!order.Contains("ModoJogo"))order.Insert(order.IndexOf("Jogos")+1,"ModoJogo");
@@ -63,14 +64,26 @@ internal static class Store {
     public static readonly string Config=Path.Combine(DirectoryPath,"Preferencias.json");
     public static Settings Load(){
         if(File.Exists(Config)){
-            var saved=JsonSerializer.Deserialize<Settings>(File.ReadAllText(Config)) ?? new();
-            saved.Normalize();
-            return saved;
+            try{
+                var saved=JsonSerializer.Deserialize<Settings>(File.ReadAllText(Config)) ?? new();
+                saved.Normalize();
+                return saved;
+            }catch(JsonException e){
+                KeepDamagedConfig(e);
+            }
         }
         var settings=new Settings();
         settings.Normalize();
         settings.Visiveis["Codex"]=false;
         return settings;
+    }
+    static void KeepDamagedConfig(Exception error){
+        Support.Record(Support.Area.Preferencias,error);
+        var copy=Path.Combine(DirectoryPath,"Preferencias.corrompido.json");
+        string note="Uma cópia do arquivo foi guardada em "+copy;
+        try{File.Copy(Config,copy,true);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){note="Não foi possível guardar uma cópia do arquivo.";}
+        MessageBox.Show("Não foi possível ler as preferências. O painel vai abrir com o padrão."+Environment.NewLine+note,"Painel Desktop");
     }
     public static void Save(Settings settings){
         var temp=Config+".tmp";

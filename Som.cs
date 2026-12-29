@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 internal sealed record SoundDevice(string Id,string Name);
 internal sealed record SoundState(int Volume,bool Muted,string? Device,string? OutputName=null);
-internal sealed class SystemAudio : IDisposable {
+internal sealed partial class SystemAudio : IDisposable {
     static readonly Guid EnumeratorClass=new("BCDE0395-E52F-467C-8E3D-C4579291692E");
     static readonly Guid VolumeInterface=new("5CDF2C82-841E-4546-9722-0CF74078229A");
     static readonly Guid PolicyClass=new("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9");
@@ -24,6 +24,8 @@ internal sealed class SystemAudio : IDisposable {
             return endpoint;
         }finally{Release(device);}
     }
+    internal static bool IsHeadset(string? name)=>name!=null &&
+        new[]{"JBL","fone","headset","headphone"}.Any(word=>name.Contains(word,StringComparison.OrdinalIgnoreCase));
     public SoundState Read(){
         try{
             var volume=Volume();
@@ -32,7 +34,13 @@ internal sealed class SystemAudio : IDisposable {
             return new((int)Math.Round(scalar*100),muted,current,outputName);
         }catch(COMException){return new(0,false,null);}
     }
-    public void SetVolume(int value)=>Check(Volume().SetMasterVolumeLevelScalar(Math.Clamp(value,0,100)/100f,Guid.Empty));
+    // Aumentar o volume também tira do mudo, como as teclas do Windows.
+    public void SetVolume(int value){
+        var device=Volume();
+        Check(device.GetMasterVolumeLevelScalar(out float before));
+        Check(device.SetMasterVolumeLevelScalar(Math.Clamp(value,0,100)/100f,Guid.Empty));
+        if(value>Math.Round(before*100))Check(device.SetMute(false,Guid.Empty));
+    }
     public void ToggleMute(){
         var device=Volume();Check(device.GetMute(out bool old));Check(device.SetMute(!old,Guid.Empty));
     }
@@ -184,7 +192,7 @@ internal sealed class SoundPanel : Form {
     readonly VolumeSlider slider=new(){Dock=DockStyle.Fill};
     readonly Label percent=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleRight};
     readonly RoundedButton mute=new(){Dock=DockStyle.Fill};
-    readonly ListBox outputs=new(){Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,DisplayMember="Name"};
+    readonly SoundOutputList outputs=new(){Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,DisplayMember="Name"};
     readonly Label notice=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
     readonly System.Windows.Forms.Timer pointerTimer=new(){Interval=25};
     int hoveredOutput=-1;
@@ -266,25 +274,24 @@ internal sealed class SoundPanel : Form {
         outputs.DrawMode=DrawMode.OwnerDrawFixed;
         outputs.ItemHeight=D(52);
         outputs.Cursor=Cursors.Hand;
-        outputs.MouseMove+=(_,e)=>{
-            int index=outputs.IndexFromPoint(e.Location);
-            if(index==hoveredOutput)return;
-            hoveredOutput=index;
-            outputs.Invalidate();
+        outputs.MouseMove+=(_,e)=>HighlightOutput(outputs.IndexFromPoint(e.Location));
+        outputs.MouseLeave+=(_,_)=>HighlightOutput(-1);
+        outputs.PaintGlass=(g,clip)=>{
+            if(surface==null){
+                using var fill=new SolidBrush(BackColor);
+                g.FillRectangle(fill,clip);
+                return;
+            }
+            var source=clip;
+            source.Offset(layout.Left+outputs.Left,layout.Top+outputs.Top);
+            g.DrawImage(surface,clip,source,GraphicsUnit.Pixel);
         };
-        outputs.MouseLeave+=(_,_)=>{hoveredOutput=-1;outputs.Invalidate();};
         outputs.DrawItem+=(_,e)=>{
             if(e.Index<0)return;
             bool active=(e.State&DrawItemState.Selected)!=0;
             var g=e.Graphics;
             g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             int Px(int n)=>D(n);
-            using var bg=new SolidBrush(BackColor);
-            if(surface==null)g.FillRectangle(bg,e.Bounds);
-            else{
-                var source=e.Bounds;source.Offset(outputs.Left,outputs.Top);
-                g.DrawImage(surface,e.Bounds,source,GraphicsUnit.Pixel);
-            }
             var rect=Rectangle.Inflate(e.Bounds,-2,-2);
             using var row=RoundedButton.Rounded(rect,Px(14));
             using var fill=new System.Drawing.Drawing2D.LinearGradientBrush(rect,active?Color.FromArgb(33,80,94):Color.FromArgb(40,62,88),active?Color.FromArgb(37,55,86):Color.FromArgb(33,51,73),0f);
@@ -293,7 +300,7 @@ internal sealed class SoundPanel : Form {
             int split=name.IndexOf(" (",StringComparison.Ordinal);
             string device=split>0 && name.EndsWith(')')?name[(split+2)..^1]:name;
             string kind=device==name?"":name[..split];
-            bool headset=name.Contains("JBL",StringComparison.OrdinalIgnoreCase)||name.Contains("fone",StringComparison.OrdinalIgnoreCase)||name.Contains("headset",StringComparison.OrdinalIgnoreCase);
+            bool headset=SystemAudio.IsHeadset(name);
             var accent=active?Color.FromArgb(131,237,209):Color.FromArgb(157,192,235);
             using var glyph=new Font("Segoe MDL2 Assets",14);
             using var strong=new Font("Segoe UI",10,FontStyle.Bold);
@@ -320,11 +327,19 @@ internal sealed class SoundPanel : Form {
         using var initial=RoundedButton.Rounded(ClientRectangle,D(20));
         Region=new Region(initial);
     }
+    void HighlightOutput(int index){
+        if(index==hoveredOutput)return;
+        int previous=hoveredOutput;
+        hoveredOutput=index;
+        if(previous>=0&&previous<outputs.Items.Count)outputs.Invalidate(outputs.GetItemRectangle(previous));
+        if(index>=0&&index<outputs.Items.Count)outputs.Invalidate(outputs.GetItemRectangle(index));
+    }
     internal void SetGlass(int style,double transparency){
         finish=style;
         surface=MenuSurface.Create(Bounds,BackColor,style,transparency);
         layout.BackgroundImageLayout=ImageLayout.None;
         layout.BackgroundImage=surface;
+        outputs.Invalidate();
         Disposed+=(_,_)=>surface?.Dispose();
     }
     internal void PrepareOpening(){
@@ -360,6 +375,42 @@ internal sealed class SoundPanel : Form {
                 outputs.SelectedIndex=i;break;
             }
         }finally{syncing=false;}
+    }
+}
+
+internal sealed class SoundOutputList : ListBox {
+    internal Action<Graphics,Rectangle>? PaintGlass;
+
+    public SoundOutputList(){
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
+        SelectedIndexChanged+=(_,_)=>Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e){
+        if(PaintGlass is {} paint)paint(e.Graphics,e.ClipRectangle);
+        else base.OnPaintBackground(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e){
+        for(int i=TopIndex;i>=0&&i<Items.Count;i++){
+            var bounds=GetItemRectangle(i);
+            if(bounds.Top>=e.ClipRectangle.Bottom)break;
+            if(!bounds.IntersectsWith(e.ClipRectangle))continue;
+            var state=GetSelected(i)?DrawItemState.Selected:DrawItemState.None;
+            if(Focused&&ShowFocusCues&&i==SelectedIndex)state|=DrawItemState.Focus;
+            base.OnDrawItem(new DrawItemEventArgs(e.Graphics,Font,bounds,i,state,ForeColor,BackColor));
+        }
+    }
+
+    protected override void OnDrawItem(DrawItemEventArgs e){
+        // Native selection messages can request an immediate, unbuffered repaint.
+        Invalidate(e.Bounds);
+    }
+
+    protected override void WndProc(ref Message message){
+        const int verticalScroll=0x115,updateUiState=0x128,mouseWheel=0x20A;
+        base.WndProc(ref message);
+        if(message.Msg is verticalScroll or updateUiState or mouseWheel)Invalidate();
     }
 }
 

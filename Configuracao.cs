@@ -446,12 +446,12 @@ internal sealed partial class SettingsForm : Form {
             update.Enabled=false;
             try{
                 using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(8)};
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.1");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.1.1");
                 using var release=JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/Candidon7/PainelDesktop/releases/latest"));
                 var tag=release.RootElement.GetProperty("tag_name").GetString();
                 if(!Version.TryParse(tag?.TrimStart('v'),out var remote))throw new FormatException();
                 if(update.IsDisposed)return;
-                if(remote>new Version(1,1,0)){
+                if(remote>new Version(1,1,1)){
                     if(MessageBox.Show(this,$"Versão {tag} disponível. Abrir o GitHub?","Atualização",MessageBoxButtons.YesNo)==DialogResult.Yes)
                         Process.Start(new ProcessStartInfo("https://github.com/Candidon7/PainelDesktop/releases/latest"){UseShellExecute=true})?.Dispose();
                 }else MessageBox.Show(this,$"Nenhuma versão mais recente. Última publicação no GitHub • {tag}","Painel Desktop");
@@ -470,7 +470,7 @@ internal sealed partial class SettingsForm : Form {
         graphs.CheckedChanged+=(_,_)=>{model.GraficosAoPassar=graphs.Checked;QueuePreview();};
         rows.Controls.Add(SettingRow("Gráficos de CPU e GPU",graphs));
         var update=UpdateButton();
-        rows.Controls.Add(SettingRow("Painel Desktop 1.1.0",update));
+        rows.Controls.Add(SettingRow("Painel Desktop 1.1.1",update));
         page.Controls.Add(rows);
         return page;
     }
