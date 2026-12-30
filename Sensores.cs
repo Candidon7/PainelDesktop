@@ -26,15 +26,18 @@ public class DesktopMetrics {
  [DllImport("kernel32")]static extern bool CloseHandle(IntPtr p);
  static byte[]? Bytes(IntPtr h,int n){var p=MapViewOfFile(h,4,0,0,(UIntPtr)n);if(p==IntPtr.Zero)return null;try{var b=new byte[n];Marshal.Copy(p,b,0,n);return b;}finally{UnmapViewOfFile(p);}}
  static string Name(byte[] b,int i){return System.Text.Encoding.UTF8.GetString(b,i,128).Split('\0')[0];}
+ // o: 0 CPU, 1 uso GPU, 2 temp GPU, 3 hot spot, 4 disco, 5 PCH, 6 GPU em branco no HWiNFO
+ static readonly GpuMemory gpuMemory=new();
  public static double?[] Sensors(){
- var o=new double?[6];var h=OpenFileMapping(4,false,@"Global\HWiNFO_SENS_SM2");if(h==IntPtr.Zero)return o;
+ var o=new double?[7];var h=OpenFileMapping(4,false,@"Global\HWiNFO_SENS_SM2");if(h==IntPtr.Zero)return o;
  try{
  var a=Bytes(h,44);if(a==null||System.Text.Encoding.ASCII.GetString(a,0,4)!="HWiS"||Math.Abs((DateTime.UtcNow-new DateTime(1970,1,1)).TotalSeconds-BitConverter.ToInt64(a,12))>30)return o;
  int s=BitConverter.ToInt32(a,20),ss=BitConverter.ToInt32(a,24),sn=BitConverter.ToInt32(a,28),r=BitConverter.ToInt32(a,32),rs=BitConverter.ToInt32(a,36),rn=BitConverter.ToInt32(a,40);
  long end=Math.Max(s+(long)ss*sn,r+(long)rs*rn);if(s<44||r<44||ss<136||rs<292||sn<0||rn<0||end>8388608)return o;
  var b=Bytes(h,(int)end);if(b==null)return o;
  for(int i=0;i<44;i++)if(a[i]!=b[i])return o;
- var gpus=new Dictionary<int,double?[]>();
+ var gpus=new Dictionary<(int Rank,int Index),double?[]>();
+ var blank=new HashSet<(int Rank,int Index)>();
  for(int i=0;i<rn;i++){
  int p=r+i*rs,k=BitConverter.ToInt32(b,p+4);if(k<0||k>=sn)continue;
  string group=Name(b,s+k*ss+8),name=Name(b,p+12);
@@ -42,9 +45,9 @@ public class DesktopMetrics {
  if(group.StartsWith("CPU [#0]")&&(name=="CPU Package"||name=="CPU (Tctl/Tdie)")&&!o[0].HasValue)o[0]=v;
  if(group.StartsWith("S.M.A.R.T.") && group.Contains("["+Environment.GetEnvironmentVariable("SystemDrive")+"]") && name=="Drive Temperature")o[4]=v;
  if(group.Contains("(Intel PCH)") && name=="PCH Temperature")o[5]=v;
- if(!group.StartsWith("GPU [#",StringComparison.OrdinalIgnoreCase))continue;
- int endIndex=group.IndexOf(']',6);
- if(endIndex<0||!int.TryParse(group.AsSpan(6,endIndex-6),out int gpuIndex))continue;
+ if(!TryGpuGroup(group,out var gpuKey))continue;
+ // De tempos em tempos o HWiNFO mantém o grupo, mas apaga nomes e valores das leituras.
+ if(name.Length==0){blank.Add(gpuKey);continue;}
  int metric=name switch {
    "GPU Core Load" when v<=100=>0,
    "GPU Temperature"=>1,
@@ -52,12 +55,43 @@ public class DesktopMetrics {
    _=>-1
  };
  if(metric<0)continue;
- if(!gpus.TryGetValue(gpuIndex,out var readings))gpus.Add(gpuIndex,readings=new double?[3]);
+ if(!gpus.TryGetValue(gpuKey,out var readings))gpus.Add(gpuKey,readings=new double?[3]);
  readings[metric]??=v;
  }
- var gpu=gpus.OrderByDescending(pair=>pair.Value.Count(value=>value.HasValue)).ThenBy(pair=>pair.Key).FirstOrDefault().Value;
+ if(gpuMemory.Apply(gpus,blank,Environment.TickCount64))o[6]=1;
+ // Dedicada antes da integrada; entre iguais, a que tiver mais leituras.
+ var gpu=gpus.OrderBy(pair=>pair.Key.Rank).ThenByDescending(pair=>pair.Value.Count(value=>value.HasValue)).ThenBy(pair=>pair.Key.Index).FirstOrDefault().Value;
  if(gpu!=null)Array.Copy(gpu,0,o,1,3);
  }finally{CloseHandle(h);}return o;
+ }
+ // Até o HWiNFO 8.45 o grupo é "GPU [#n]"; a partir do 8.46 é "dGPU [#n]" ou "iGPU [#n]".
+ // O rank separa placas com o mesmo índice e põe a dedicada na frente.
+ internal static bool TryGpuGroup(string group,out (int Rank,int Index) key){
+ key=default;
+ int rank=group.StartsWith("dGPU [#",StringComparison.OrdinalIgnoreCase)?0:
+   group.StartsWith("GPU [#",StringComparison.OrdinalIgnoreCase)?1:
+   group.StartsWith("iGPU [#",StringComparison.OrdinalIgnoreCase)?2:-1;
+ if(rank<0)return false;
+ int start=group.IndexOf('#')+1,end=group.IndexOf(']',start);
+ if(end<0||!int.TryParse(group.AsSpan(start,end-start),out int index))return false;
+ key=(rank,index);return true;
+ }
+}
+
+// Segura a última leitura de uma GPU enquanto o HWiNFO a mostra em branco, para o bloco não piscar.
+internal sealed class GpuMemory {
+ internal const long KeepMs=5*60*1000;
+ readonly Dictionary<(int Rank,int Index),(double?[] Values,long At)> last=[];
+ // Devolve true se alguma GPU está em branco nesta leitura.
+ public bool Apply(Dictionary<(int Rank,int Index),double?[]> gpus,IReadOnlySet<(int Rank,int Index)> blank,long now){
+ foreach(var pair in gpus)last[pair.Key]=(pair.Value,now);
+ bool any=false;
+ foreach(var key in blank){
+   if(gpus.ContainsKey(key))continue;
+   any=true;
+   gpus[key]=last.TryGetValue(key,out var seen)&&now-seen.At<=KeepMs?seen.Values:new double?[3];
+ }
+ return any;
  }
 }
 

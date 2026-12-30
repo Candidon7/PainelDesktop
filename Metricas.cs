@@ -6,7 +6,7 @@ using System.Text.Json;
 internal sealed record Reading(string[] Text, int? Ring=null,BatteryDevice[]? Devices=null);
 internal sealed class Sampler : IDisposable {
     static readonly double[] EmptySystem=new double[3];
-    static readonly double?[] EmptySensors=new double?[6];
+    static readonly double?[] EmptySensors=new double?[7];
     readonly string disk=Path.GetPathRoot(Environment.SystemDirectory)!;
     readonly string battery=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WirelessBattery","status.json");
     readonly string sessions=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex","sessions");
@@ -25,7 +25,7 @@ internal sealed class Sampler : IDisposable {
         var os=Enabled("CPU")||Enabled("Memoria")?DesktopMetrics.SystemValues():EmptySystem;
         var t=Enabled("CPU")||Enabled("GPU")||Enabled("Disco")?DesktopMetrics.Sensors():EmptySensors;
         double? gpuLoad=t[1];
-        if(Enabled("GPU") && t[1]==null && t[2]==null && t[3]==null)
+        if(Enabled("GPU") && t[6]==null && t[1]==null && t[2]==null && t[3]==null)
             gpuLoad=gpuCounters.Read();
         else gpuCounters.Dispose();
         var now=DateTime.UtcNow;

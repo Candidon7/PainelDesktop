@@ -32,6 +32,8 @@ internal sealed class GpuCounters : IDisposable {
                 return null;
             }
             PdhCollectQueryData(query);
+            // A espera de 30 s vale só para falha ao abrir: depois de um Dispose, reabre na hora.
+            retryAt=0;
             return null;
         }
         if(PdhCollectQueryData(query)!=0)return null;

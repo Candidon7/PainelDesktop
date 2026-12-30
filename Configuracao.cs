@@ -452,7 +452,7 @@ internal sealed partial class SettingsForm : Form {
                 var tag=release.RootElement.GetProperty("tag_name").GetString();
                 if(!Version.TryParse(tag?.TrimStart('v'),out var remote))throw new FormatException();
                 if(update.IsDisposed)return;
-                if(remote>new Version(1,2,0)){
+                if(remote>new Version(1,2,1)){
                     if(MessageBox.Show(this,$"Versão {tag} disponível. Abrir o GitHub?","Atualização",MessageBoxButtons.YesNo)==DialogResult.Yes)
                         Process.Start(new ProcessStartInfo("https://github.com/Candidon7/PainelDesktop/releases/latest"){UseShellExecute=true})?.Dispose();
                 }else MessageBox.Show(this,$"Nenhuma versão mais recente. Última publicação no GitHub • {tag}","Painel Desktop");
@@ -529,7 +529,7 @@ internal sealed partial class SettingsForm : Form {
         LoadTowns(true);
         rows.Controls.Add(note);
         var update=UpdateButton();
-        rows.Controls.Add(SettingRow("Painel Desktop 1.2.0",update));
+        rows.Controls.Add(SettingRow("Painel Desktop 1.2.1",update));
         page.Controls.Add(rows);
         return page;
     }
