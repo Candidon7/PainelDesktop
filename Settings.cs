@@ -5,6 +5,7 @@ using System.Text.Json;
 internal sealed record Shortcut(string Name,string File,string? Group=null);
 
 internal sealed class Settings {
+    public Place? Cidade {get;set;}
     public double Reflexo {get;set;}=100;
     public int VidroJogos {get;set;}=-1;
     public int VidroSom {get;set;}=-1;
@@ -13,6 +14,8 @@ internal sealed class Settings {
     public Dictionary<string,Finish> Overrides {get;set;}=[];
     public bool IconesBatteryHub {get;set;}=true;
     public bool GraficosAoPassar {get;set;}=true;
+    public bool FixarNaAreaDeTrabalho {get;set;}
+    public bool LuzDaCapa {get;set;}=true;
     public bool Cristal {get;set;}
     public bool ModoVidro {get;set;}
     public double Opacidade {get;set;}=.78;
@@ -26,23 +29,29 @@ internal sealed class Settings {
     public double Topo {get;set;}=18;
     public double Deslocamento {get;set;}
     public string Posicao {get;set;}="Centro";
+    public string Monitor {get;set;}="";
     public string Fundo {get;set;}="#1A2A3F";
     public string Texto {get;set;}="#F0F5FC";
     public List<string> Ordem {get;set;}=[];
     public Dictionary<string,bool> Visiveis {get;set;}=[];
     public List<Shortcut> Atalhos {get;set;}=[];
-    public static readonly string[] Defaults=["Jogos","ModoJogo","Codex","CPU","GPU","Memoria","Disco","Rede","Bateria","Spotify","Som"];
+    public static readonly string[] Defaults=["Jogos","Codex","CPU","GPU","Memoria","Disco","Rede","Bateria","Spotify","Som","Clima"];
     public static string Label(string key)=>key switch {
-        "Memoria"=>"Memória","Disco"=>"C:\\","ModoJogo"=>"Modo Jogo","Bateria"=>"Baterias",_=>key
+        "Memoria"=>"Memória","Disco"=>"C:\\","Bateria"=>"Baterias",_=>key
     };
     public Settings Clone()=>JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
     public void Normalize(){
-        Ordem??=[];Visiveis??=[];Atalhos??=[];
+        Ordem??=[];Visiveis??=[];Atalhos??=[];Monitor??="";if(string.IsNullOrWhiteSpace(Cidade?.Name))Cidade=null;
         var order=Ordem.Where(Defaults.Contains).Distinct().ToList();
         if(!order.Contains("Jogos"))order.Insert(0,"Jogos");
-        if(!order.Contains("ModoJogo"))order.Insert(order.IndexOf("Jogos")+1,"ModoJogo");
         Ordem=order.Union(Defaults).ToList();
-        foreach(var id in Defaults)Visiveis.TryAdd(id,true);
+        // Até a 1.1 havia um grupo à parte: os atalhos dele passam a aparecer junto dos jogos.
+        foreach(var old in Atalhos.Where(s=>s.Group=="ModoJogo").ToArray()){
+            int at=Atalhos.IndexOf(old);
+            if(Atalhos.Any(s=>s.Group!="ModoJogo"&&string.Equals(s.File,old.File,StringComparison.OrdinalIgnoreCase)))Atalhos.RemoveAt(at);
+            else Atalhos[at]=old with {Group=null};
+        }
+        foreach(var id in Defaults)Visiveis.TryAdd(id,id!="Clima");
         Overrides??=[];
         int initial=ModoVidro?(Cristal?2:1):0;
         if(VidroJogos is <0 or >2)VidroJogos=initial;

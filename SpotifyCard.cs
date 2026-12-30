@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 
 internal sealed partial class DesktopBar {
-    long artStart,heartStart;
+    long artStart;
     static float MediaProgress(long start)=>start==0?1:Math.Min(1,(float)Stopwatch.GetElapsedTime(start).TotalMilliseconds/240);
     void StartMediaEffect(ref long start){
         if(!SystemInformation.IsMenuAnimationEnabled)return;
@@ -30,37 +30,37 @@ internal sealed partial class DesktopBar {
             g.DrawLine(pen,x,y-half,x,y+half);
         }
     }
-    bool savingTrack;
-    (string Title,string Artist)? likedTrack;
-    (string Title,string Artist)? checkedTrack;
-    long lastCheck;
-    int libraryRequest;
-    async void CheckFavorite(bool save=false){
-        if(savingTrack||!spotify.State.Ready||IsDisposed)return;
-        var track=(spotify.State.Title,spotify.State.Artist);
-        if(!save && checkedTrack==track && Stopwatch.GetElapsedTime(lastCheck).TotalSeconds<30)return;
-        int request=++libraryRequest;
-        checkedTrack=track;lastCheck=Stopwatch.GetTimestamp();
-        if(save){savingTrack=true;Render();}
-        var result=await SpotifyLibrary.Check(track.Title,track.Artist,save);
-        if(IsDisposed||request!=libraryRequest)return;
-        savingTrack=false;
-        if(result==null)checkedTrack=null;
-        likedTrack=result==true?track:null;
-        if(save&&result==true&&cover)StartMediaEffect(ref heartStart);
-        Render();
-        if(!save)return;
-        var message=result==true?"Em Músicas curtidas":"Não foi possível confirmar. Confira Músicas curtidas no Spotify.";
-        if(cover && track==(spotify.State.Title,spotify.State.Artist))
-            tips.Show(message,this,PointToClient(Cursor.Position)+new Size(0,22),3200);
-        else tray.ShowBalloonTip(3000,track.Title,message,ToolTipIcon.Info);
-    }
     static void OpenSpotify(){
         try{
             Process.Start(new ProcessStartInfo(@"shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"){UseShellExecute=true})?.Dispose();
         }catch(System.ComponentModel.Win32Exception e){MessageBox.Show(e.Message,"Abrir Spotify");}
     }
     static string Stamp(TimeSpan t)=>$"{(int)t.TotalMinutes}:{t.Seconds:00}";
+    // Luz na cor do álbum: halo por fora do bloco e borda acesa. Surge junto com a capa nova.
+    void DrawCoverGlow(Graphics g,RectangleF box,float reveal){
+        var light=Vivid(spotify.Tint);
+        var state=g.Save();
+        using(var inside=Rounded(box,21))g.SetClip(inside,CombineMode.Exclude);
+        for(int spread=9;spread>=1;spread--){
+            using var ring=Rounded(RectangleF.Inflate(box,spread,spread),21+spread);
+            using var soft=new SolidBrush(Alpha(light,(int)(15*reveal)));
+            g.FillPath(soft,ring);
+        }
+        g.Restore(state);
+        using var edge=Rounded(RectangleF.Inflate(box,-.7f,-.7f),20.3f);
+        using var pen=new Pen(Alpha(light,(int)(190*reveal)),1.4f);
+        g.DrawPath(pen,edge);
+    }
+    // Capas escuras ou apagadas ainda precisam gerar uma luz visível.
+    static Color Vivid(Color color){
+        float hue=color.GetHue(),saturation=color.GetSaturation();
+        saturation=saturation<.12f?saturation:Math.Max(.7f,saturation);
+        const float lightness=.62f;
+        float chroma=(1-Math.Abs(2*lightness-1))*saturation,step=hue/60f;
+        float x=chroma*(1-Math.Abs(step%2-1)),low=lightness-chroma/2;
+        var (r,g,b)=(int)step switch{0=>(chroma,x,0f),1=>(x,chroma,0f),2=>(0f,chroma,x),3=>(0f,x,chroma),4=>(x,0f,chroma),_=>(chroma,0f,x)};
+        return Color.FromArgb((int)((r+low)*255),(int)((g+low)*255),(int)((b+low)*255));
+    }
     void DrawSpotify(Graphics g,RectangleF box,Color ink){
         bool light=ink.GetBrightness()<.4f;
         var pale=light?Color.FromArgb(27,67,100):DesktopBar.pale;
@@ -71,30 +71,44 @@ internal sealed partial class DesktopBar {
             using var mask=Rounded(RectangleF.Inflate(box,-1,-1),20);
             g.FillPath(tint,mask);
         }
-        var open=new RectangleF(box.X+10,box.Y+5,47,32);
-        DrawText(g,"Spotify",bold,green,open);
+        // Tocando, a palavra e as barrinhas somem para o nome da música caber; a capa abre o Spotify.
+        bool compact=ExpandedPlayer&&spotify.Cover!=null;
+        var open=new RectangleF(box.X+10,box.Y+5,compact?36:47,32);
+        if(current.LuzDaCapa&&ExpandedPlayer&&spotify.Cover!=null)DrawCoverGlow(g,box,reveal);
+        if(!compact)DrawText(g,"Spotify",bold,green,open);
         hits.Add(new(box,"Spotify",spotify.State.Ready?ShowAlbum:null,IsMedia:true));
         hits.Add(new(open,"Abrir Spotify",OpenSpotify,IsMedia:true));
-        waveBox=new(box.X+57,box.Y+10,25,22);
-        float titleLeft=box.X+87;
+        waveBox=compact?RectangleF.Empty:new(box.X+57,box.Y+10,25,22);
+        float titleLeft=box.X+(compact?8:87);
         float controlsLeft=box.Right-84;
-        if(ExpandedPlayer){
+        coverArea=previewCoverArea=previewRailArea=RectangleF.Empty;
+        bool showSeek=Environment.TickCount64<seekUntil;
+        bool showVolume=showSeek||Environment.TickCount64<spotifyVolumeUntil;
+        if(showSeek)DrawSeek(g,new(titleLeft+(spotify.Cover!=null&&ExpandedPlayer?SpotifyArtworkGap+36:0),box.Y,controlsLeft-titleLeft-5-(spotify.Cover!=null&&ExpandedPlayer?SpotifyArtworkGap+36:0),box.Height),ink,green);
+        else if(showVolume)DrawSpotifyVolume(g,new(titleLeft,box.Y,controlsLeft-titleLeft-5,box.Height),ink,green);
+        if(showSeek&&ExpandedPlayer&&spotify.Cover is {} small1){
+            coverArea=new(titleLeft+SpotifyArtworkGap,box.Y+7,28,28);
+            g.DrawImage(small1,coverArea);
+        }
+        if(!showVolume&&ExpandedPlayer){
             if(spotify.Cover is { } thumbnail){
                 titleLeft+=SpotifyArtworkGap;
                 var art=new RectangleF(titleLeft,box.Y+7,28,28);
+                coverArea=art;
                 art.Inflate(-3*(1-reveal),-3*(1-reveal));
                 g.DrawImage(thumbnail,art);
                 titleLeft+=36;
             }
             float textWidth=controlsLeft-titleLeft-5;
-            DrawText(g,spotify.State.Title,bold,ink,new(titleLeft,box.Y+6,textWidth,18));
+            var titleArea=new RectangleF(titleLeft,box.Y+6,textWidth,18);
+            if(!PrepareMarquee(g,spotify.State.Title,titleArea,ink))DrawText(g,spotify.State.Title,bold,ink,titleArea);
             DrawText(g,spotify.State.Artist,small,pale,new(titleLeft,box.Y+21,textWidth,16));
-        }else{
+        }else if(!showVolume){
             string label=spotify.State.Ready?spotify.State.Title:startingPlayback?"Iniciando…":"Reproduzir";
             DrawText(g,label,body,ink,new(titleLeft,box.Y,controlsLeft-titleLeft-4,box.Height));
         }
         var timeline=spotify.Timeline();
-        if(ExpandedPlayer && !cover && timeline is {} playback){
+        if(ExpandedPlayer && !showVolume && !cover && timeline is {} playback){
             float progress=playback.Fraction;
             float length=controlsLeft-titleLeft-6;
             var rail=new RectangleF(titleLeft,box.Bottom-5,length,2);
@@ -144,6 +158,7 @@ internal sealed partial class DesktopBar {
         using(var mask=Rounded(RectangleF.Inflate(preview,-1,-1),15))g.FillPath(wash,mask);
         if(timeline is {} time){
             float railY=preview.Bottom-14;
+            previewRailArea=new(preview.X,railY-12,preview.Width,24);
             var rail=new RectangleF(preview.X+47,railY-1.5f,preview.Width-94,3);
             Fill(g,rail,1.5f,Alpha(ink,45));
             if(time.Fraction>0)Fill(g,new(rail.X,rail.Y,Math.Max(3,rail.Width*time.Fraction),3),1.5f,green);
@@ -154,29 +169,11 @@ internal sealed partial class DesktopBar {
         if(spotify.Cover is { } artwork){
             const float artSize=72;
             var art=new RectangleF(preview.X+12,preview.Y+12,artSize,artSize);
+            previewCoverArea=art;
             g.DrawImage(artwork,art);
             textLeft=art.Right+12;
         }
-        var favorite=new RectangleF(preview.Right-49,preview.Y+26,40,40);
-        string hint=likedTrack==(spotify.State.Title,spotify.State.Artist)?"Em Músicas curtidas":"Adicionar a Músicas curtidas";
-        bool highlighted=hovered==hint;
-
-        bool liked=likedTrack==(spotify.State.Title,spotify.State.Artist);
-        Fill(g,RectangleF.Inflate(favorite,-3,-3),17,Alpha(green,pressed==hint?92:highlighted||savingTrack?56:22));
-        float cx=favorite.X+20,cy=favorite.Y+20;
-        using var heart=new GraphicsPath();
-        heart.AddBezier(cx,cy-5,cx-5,cy-13,cx-17,cy-4,cx,cy+8);
-        heart.AddBezier(cx,cy+8,cx+17,cy-4,cx+5,cy-13,cx,cy-5);
-        heart.CloseFigure();
-        if(liked&&MediaProgress(heartStart)<1){
-            float k=1+.28f*MathF.Sin(MathF.PI*MediaProgress(heartStart));
-            using var pulse=new Matrix(k,0,0,k,cx*(1-k),cy*(1-k));heart.Transform(pulse);
-        }
-        using var outline=new Pen(savingTrack?pale:liked||highlighted?green:ink,1.65f){LineJoin=LineJoin.Round};
-        if(liked){using var fill=new SolidBrush(green);g.FillPath(fill,heart);}
-        g.DrawPath(outline,heart);
-        hits.Add(new(favorite,hint,()=>CheckFavorite(true),IsMedia:true));
-        float previewTextWidth=favorite.Left-textLeft-6;
+        float previewTextWidth=preview.Right-textLeft-14;
         var track=spotify.State;
         bool hasAlbum=!string.IsNullOrWhiteSpace(track.Album) &&
             !string.Equals(track.Artist,track.Album,StringComparison.OrdinalIgnoreCase);

@@ -11,7 +11,17 @@ Em Temas, escolha o destino e passe o mouse sobre as cores para experimentar na 
 - CPU e GPU mostram o histórico de até 40 leituras de uso enquanto o ponteiro está sobre o painel. Afaste o mouse para rever as temperaturas. Sensores dependem da configuração local do HWiNFO.
 - Jogos abre a biblioteca. Digite para filtrar ou use Ctrl+F. Esc limpa e depois fecha. Use as setas e Enter. Clique com o botão direito para favoritar. Para ordenar, limpe a busca e arraste em Todos. Gerencie os caminhos em Atalhos. Os jogos, scripts e ícones pessoais não acompanham a distribuição.
 - Em Som, clique na saída desejada. A troca também afeta comunicações do Windows. Gire a roda sobre qualquer parte do card Som, sem clicar, ou sobre o controle de volume. Cada passo para cima aumenta o volume em dois pontos percentuais e cada passo para baixo diminui em dois. As setas alteram um ponto. Esc fecha.
-- Spotify depende do aplicativo e da sessão de mídia do Windows. Favoritos e alguns comandos dependem de spotify_cli.exe. O painel de baterias usa dados locais do WirelessBattery. O indicador Codex depende de sessões locais. Oculte integrações que você não usa.
+- Spotify depende do aplicativo e da sessão de mídia do Windows. Alguns comandos dependem de spotify_cli.exe. O painel de baterias usa dados locais do WirelessBattery. O indicador Codex depende de sessões locais. Oculte integrações que você não usa.
+
+Em Posição, escolha em qual monitor a barra aparece. Se ele for desconectado, a barra volta ao principal.
+
+Alt+B traz a barra para a frente por 5 segundos; pressione de novo para esconder. Em jogos em tela cheia exclusiva ela pode não aparecer.
+
+Enquanto a música toca, o bloco Spotify acende na cor da capa. Para desligar, use Geral → Luz da capa.
+
+Gire a roda do mouse sobre o card do Spotify para mudar só o volume do Spotify.
+
+Role a roda do mouse sobre a capa ou a barra de tempo para avançar ou voltar 5 segundos na mesma música.
 
 ## HWiNFO64 e BatteryHub
 
@@ -19,9 +29,15 @@ Para temperaturas e leituras da GPU fornecidas pelo HWiNFO, abra os sensores do 
 
 Para as baterias, mantenha o [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) em execução. Antes de usar o painel, confira se o arquivo abaixo existe e é atualizado. A instalação padrão pode precisar de uma integração adicional. É necessária uma versão ou integração que atualize %LOCALAPPDATA%\WirelessBattery\status.json. O painel usa os campos updated e devices. Só aparecem dispositivos conectados com live ativo e porcentagem válida. O bloco fica oculto se os dados estiverem ausentes ou tiverem três minutos ou mais. A compatibilidade varia por dispositivo. Não é necessário mostrar os ícones do BatteryHub na barra do Windows.
 
+## Clima (opcional)
+
+Em Geral, escolha o estado para carregar a lista local e selecionar a capital; se quiser, troque o município. Fora do Brasil, use a busca mundial. Depois, habilite Clima em Painéis e salve. O bloco começa desligado. A busca envia o nome digitado ao Open-Meteo e, com o bloco ligado (inclusive em prévia), o painel envia as coordenadas da cidade a cada 15 minutos, ou 5 minutos após uma falha. Não usa GPS. A cidade escolhida fica salva em Preferencias.json.
+
+Dados meteorológicos de [Open-Meteo](https://open-meteo.com/) e localidades de [GeoNames](https://www.geonames.org/). Lista de municípios de [kelvins/municipios-brasileiros](https://github.com/kelvins/municipios-brasileiros), licença MIT em Municipios-LICENSE.txt.
+
 ## Seus jogos e dados
 
-A biblioteca começa vazia. Em Personalizar painéis → Atalhos, escolha o grupo de jogos e clique em Adicionar… para selecionar seus atalhos. Salve e feche. O grupo Modo Jogo também exige atalhos próprios. Use apenas arquivos de confiança.
+A biblioteca começa vazia. Em Personalizar painéis → Atalhos, clique em Adicionar… para selecionar seus atalhos. Salve e feche. Use apenas arquivos de confiança.
 
 Feche o painel pela bandeja antes de atualizar e guarde uma cópia da pasta. Preferencias.json, Biblioteca.json e Tema anterior.json podem conter caminhos e escolhas pessoais. Não publique sua pasta de uso. O indicador opcional do Codex lê dados de limite das sessões locais e começa desligado.
 
@@ -31,3 +47,4 @@ Feche o painel pela bandeja antes de atualizar e guarde uma cópia da pasta. Pre
 Em Personalizar painéis → Suporte, acesse os formulários e verifique se há uma nova versão. Você pode revisar e copiar o diagnóstico antes de colar em um relato público. A cópia inclui versões, resolução, escala e categorias de falhas da sessão. O aplicativo não envia o diagnóstico automaticamente.
 
 Em Aparência, ajuste Reflexo do cristal para controlar o brilho do acabamento Vidro cristal.
+- **Visível no Win+D** (Geral, desligado por padrão): a barra continua na tela quando você mostra a área de trabalho.

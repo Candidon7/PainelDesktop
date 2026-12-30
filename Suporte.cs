@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 internal static class Support {
     internal const string Repo="https://github.com/Candidon7/PainelDesktop";
-    internal enum Area { Spotify, Preferencias }
+    internal enum Area { Spotify, Clima, Preferencias }
     static readonly Queue<string> errors=new();
     internal static void Record(Area area,Exception error){
         string kind=error switch{

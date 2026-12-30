@@ -68,7 +68,7 @@ internal sealed partial class DesktopBar : Form {
         Text="Painel Desktop";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
         ShowInTaskbar=false;Location=new Point(-32000,-32000);Size=new Size(1,1);
         menu.Items.Add("Personalizar painéis",null,(_,_)=>Configure());
-        menu.Items.Add("Fechar painel",null,(_,_)=>Close());
+        menu.Items.Add("Fechar painel",null,(_,_)=>Close());menu.Closed+=(_,_)=>ReleaseFocus();
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         tray=new NotifyIcon{Icon=Icon,Text="Painel Desktop",ContextMenuStrip=menu,Visible=true};
         tray.DoubleClick+=(_,_)=>Configure();
@@ -84,13 +84,13 @@ internal sealed partial class DesktopBar : Form {
             pressed="";Capture=false;Render();
             if(activates)target?.Action?.Invoke();
         };
-        Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();_=Sample();};
+        Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();PinToDesktop();_=Sample();};
         pointerWatch.Tick+=(_,_)=>{
             var point=Cursor.Position;
             if(WindowFromPoint(point)==Handle)MovePointer(PointToClient(point));
             else if((hovered.Length!=0||cover)&&!Capture)MovePointer(new Point(-1,-1));
         };
-        samples.Tick+=(_,_)=>{if(configureEvent.WaitOne(0))Configure();if(current.Visiveis["Som"])sound=audio.Read();_=Sample();};
+        samples.Tick+=(_,_)=>{WeatherTick();if(configureEvent.WaitOne(0))Configure();if(current.Visiveis["Som"])sound=audio.Read();_=Sample();};
         shortcutMotion.Tick+=(_,_)=>AnimateShortcuts();
         motion.Tick+=(_,_)=>{
             if(IsDisposed)return;
@@ -133,12 +133,12 @@ internal sealed partial class DesktopBar : Form {
         dialog.FormClosed+=(_,_)=>{
             settingsWindow=null;
             if(!dialog.Saved && !IsDisposed)Apply(saved);
-            dialog.Dispose();
+            dialog.Dispose();ReleaseFocus();
         };
         PresentSettings(dialog);
     }
     void Apply(Settings config){
-        current=config.Clone();current.Normalize();
+        current=config.Clone();current.Normalize();if(IsHandleCreated)PinToDesktop();
         games?.Close();
         soundPanel?.Close();
         var paths=current.Atalhos.Select(s=>s.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -216,7 +216,6 @@ internal sealed partial class DesktopBar : Form {
         }catch(Exception ex) when(ex is NullReferenceException or COMException or InvalidOperationException or ArgumentException){
             LogMediaError(ex);
         }finally{mediaBusy=false;}
-        if(!IsDisposed && cover && before.Title!=spotify.State.Title)CheckFavorite();
         if(!IsDisposed&&previousCover!=spotify.Cover&&spotify.Cover!=null)StartMediaEffect(ref artStart);
         if(!IsDisposed && (before!=spotify.State || previousCover!=spotify.Cover)){UpdateMotion();Render();}
     }
@@ -233,6 +232,8 @@ internal sealed partial class DesktopBar : Form {
     }
     Hit? At(Point location)=>hits.LastOrDefault(hit=>hit.Area.Contains(location.X/ratio,location.Y/ratio));
     void AdjustSound(object? sender,MouseEventArgs e){
+        if(SeekFromCover(e))return;
+        if(AdjustSpotify(e))return;
         if(At(e.Location)?.IsSound!=true)return;
         if(e is HandledMouseEventArgs handled)handled.Handled=true;
         int change=soundWheel.Consume(e.Delta);
@@ -308,11 +309,11 @@ internal sealed partial class DesktopBar : Form {
             }
         }
         Render();
-        if(!moving&&MediaProgress(artStart)>=1&&MediaProgress(heartStart)>=1&&(!cover||CoverProgress()>=1))shortcutMotion.Stop();
+        if(!moving&&MediaProgress(artStart)>=1&&(!cover||CoverProgress()>=1))shortcutMotion.Stop();
     }
     void ShowAlbum(){
         if(cover)return;
-        cover=true;coverExit=0;tips.Hide(this);CheckFavorite();
+        cover=true;coverExit=0;tips.Hide(this);
         coverStart=Stopwatch.GetTimestamp();
         if(SystemInformation.IsMenuAnimationEnabled&&!shortcutMotion.Enabled){
             lastShortcutFrame=coverStart;
@@ -356,37 +357,17 @@ internal sealed partial class DesktopBar : Form {
         try{return ColorTranslator.FromHtml(hex);}catch(ArgumentException){return fallback;}
     }
     const float SpotifyArtworkGap=5;
-    (string Title,string Artist) measuredTrack;
-    float measuredTrackWidth;
-    float SpotifyTextWidth(){
-        var track=(spotify.State.Title,spotify.State.Artist);
-        if(track==measuredTrack)return measuredTrackWidth;
-        using var bitmap=new Bitmap(1,1);
-        using var graphics=Graphics.FromImage(bitmap);
-        float titleWidth=graphics.MeasureString(track.Title,bold,1000,left).Width;
-        float artistWidth=graphics.MeasureString(track.Artist,small,1000,left).Width;
-        measuredTrack=track;
-        measuredTrackWidth=Math.Clamp(MathF.Ceiling(Math.Max(titleWidth,artistWidth))+10,96,178);
-        return measuredTrackWidth;
-    }
     List<Card> Cards(){
         var cards=new List<Card>();
         foreach(string id in current.Ordem){
             if(!current.Visiveis[id])continue;
-            if(id=="ModoJogo" && current.Visiveis["Jogos"])continue;
             if(id=="Jogos"){
                 cards.Add(new(id,110,[],null));
-            }else if(id=="ModoJogo"){
-                var keys=current.Atalhos.Where(s=>(s.Group=="ModoJogo")== (id=="ModoJogo")).ToArray();
-                if(keys.Length>0)cards.Add(new(id,keys.Length*38+12,keys,null));
             }else if(id=="Spotify"){
-                float width=256;
-                if(ExpandedPlayer){
-                    float artworkWidth=spotify.Cover!=null?36+SpotifyArtworkGap:0;
-                    width=87+artworkWidth+SpotifyTextWidth()+90;
-                }
-                cards.Add(new(id,width,[],null));
+                // Tamanho normal parado; tocando cresce para um valor fixo, igual em todas as músicas.
+                cards.Add(new(id,ExpandedPlayer?277:256,[],null));
             }
+            else if(id=="Clima")cards.Add(new(id,171,[],null));
             else if(id=="Som")cards.Add(new(id,98,[],null));
             else{
                 var data=values.GetValueOrDefault(id);
@@ -401,7 +382,7 @@ internal sealed partial class DesktopBar : Form {
     void Render(){
         if(IsDisposed||!IsHandleCreated)return;
         var list=Cards();
-        var area=Screen.PrimaryScreen!.WorkingArea;
+        var area=(Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==current.Monitor)??Screen.PrimaryScreen!).WorkingArea;
         float dpi=DeviceDpi/96f;
         const float height=42;
         float pad=Math.Max(28,(float)(current.Alcance+Math.Max(Math.Abs(current.SombraHorizontal),Math.Abs(current.Distancia))+3));
@@ -420,7 +401,7 @@ internal sealed partial class DesktopBar : Form {
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.ScaleTransform(ratio,ratio);
-            hits.Clear();waveBox=RectangleF.Empty;
+            hits.Clear();waveBox=RectangleF.Empty;marqueeArea=RectangleF.Empty;coverArea=previewCoverArea=previewRailArea=RectangleF.Empty;
             Color fill=SafeColor(current.Fundo,Color.FromArgb(26,42,63)), preferred=SafeColor(current.Texto,Color.WhiteSmoke);
             float leftEdge=pad;
             foreach(var card in list){
@@ -432,6 +413,7 @@ internal sealed partial class DesktopBar : Form {
                 if(card.Key=="Jogos")DrawGamesButton(g,box,ink);
                 else if(card.Items.Length>0)DrawShortcuts(g,box,card.Items,ink);
                 else if(card.Key=="Spotify")DrawSpotify(g,box,ink);
+                else if(card.Key=="Clima")DrawWeather(g,box,ink);
                 else if(card.Key=="Som")DrawSound(g,box,ink);
                 else DrawReading(g,box,card.Key,card.Reading,ink);
                 leftEdge+=card.Width+(float)current.Espaco;
@@ -443,6 +425,7 @@ internal sealed partial class DesktopBar : Form {
             layer.CaptureWave(waveBox,ratio);
             PaintWave();
         }
+        StartMarquee();
         layer.Present(Handle,layerPosition.X,top);
         if(initialPosition){Layer.ToBottom(Handle);initialPosition=false;}
     }
@@ -720,9 +703,10 @@ internal sealed partial class DesktopBar : Form {
         int top=anchor.Bottom+gap;
         if(top+panel.Height>area.Bottom)top=Math.Max(area.Top,anchor.Top-panel.Height-gap);
         panel.Location=new Point(left,top);
-        panel.FormClosed+=(_,_)=>soundPanel=null;
+        panel.FormClosed+=(_,_)=>{soundPanel=null;ReleaseFocus();};
         panel.SetGlass(current.VidroSom,current.TransparenciaSom);
         panel.PrepareOpening();
+        MenuSpring.Play(panel,anchor);
         panel.Show();
     }
     protected override void Dispose(bool disposing){
@@ -737,7 +721,7 @@ internal sealed partial class DesktopBar : Form {
     }
 }
 
-internal sealed class Layer : IDisposable {
+internal sealed partial class Layer : IDisposable {
     [StructLayout(LayoutKind.Sequential)] struct P{public int X,Y;public P(int x,int y){X=x;Y=y;}}
     [StructLayout(LayoutKind.Sequential)] struct Blend{public byte Op,Flags,Alpha,Format;}
     [StructLayout(LayoutKind.Sequential)] struct BitmapHeader{
@@ -757,7 +741,9 @@ internal sealed class Layer : IDisposable {
     [DllImport("user32")]static extern bool SetWindowPos(nint h,nint after,int x,int y,int w,int height,uint flags);
     nint dc,handle,previous;
     Bitmap? bitmap;
-    public static void ToBottom(nint h)=>SetWindowPos(h,1,0,0,0,0,19);
+    // Só quando a barra pertence à área de trabalho é preciso não mexer na dona.
+    public static bool KeepOwner;
+    public static void ToBottom(nint h)=>SetWindowPos(h,1,0,0,0,0,KeepOwner?0x213u:19u);
     public Graphics Begin(int width,int height){
         if(bitmap==null || bitmap.Width!=width || bitmap.Height!=height){
             ReleaseBitmap();

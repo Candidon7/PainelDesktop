@@ -6,7 +6,7 @@
 
 Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e rede, controle a música e escolha a saída de som sem substituir a barra de tarefas.
 
-**[Guia visual em PDF](docs/Guia-Painel-Desktop.pdf)** — Conheça os blocos, os controles e as unidades de medida. A captura inclui uma prévia do Clima, planejado para a 1.2.
+**[Guia visual em PDF](docs/Guia-Painel-Desktop.pdf)** — Conheça os blocos, os controles e as unidades de medida. Inclui o Clima (opcional e desligado por padrão).
 
 **[Baixar para Windows x64](https://github.com/Candidon7/PainelDesktop/releases/latest/download/PainelDesktop-Windows-x64.zip)** · [Manual](MANUAL.md) · [Versões](https://github.com/Candidon7/PainelDesktop/releases)
 
@@ -19,7 +19,7 @@ Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e
 | Painel básico | Windows 11 x64 e [.NET Desktop Runtime 10 x64](https://dotnet.microsoft.com/pt-br/download/dotnet/10.0). Escolha **Desktop Runtime**. |
 | Temperaturas | [HWiNFO64](https://www.hwinfo.com/download/) com sensores ativos e **Shared Memory Support** habilitado. A disponibilidade varia conforme o hardware. |
 | Baterias de mouse, headset e controles | **[BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)** em execução, em versão compatível que atualize o arquivo WirelessBattery descrito no [manual](MANUAL.md). |
-| Música | Spotify para Windows com sessão de mídia ativa. Favoritos e comandos alternativos dependem de spotify_cli.exe. |
+| Música | Spotify para Windows com sessão de mídia ativa. Comandos alternativos dependem de spotify_cli.exe. |
 | Limite do Codex | Sessões locais compatíveis. Esse indicador começa desligado. |
 
 Quando o HWiNFO não fornece dados da GPU, o painel pode mostrar a atividade pelo contador do Windows. HWiNFO e BatteryHub são opcionais e instalados separadamente. Oculte os blocos que não usa em **Personalizar painéis → Painéis**.
@@ -32,7 +32,17 @@ Quando o HWiNFO não fornece dados da GPU, o painel pode mostrar a atividade pel
 
 ## Biblioteca de jogos vazia por padrão
 
-A versão pública não inclui jogos, ROMs, emuladores, atalhos pessoais ou scripts de Modo Jogo. Abra **Personalizar painéis → Atalhos → Adicionar…**, selecione seus próprios atalhos e salve. No menu Jogos, digite para buscar e use o botão direito para favoritar.
+A versão pública não inclui jogos, ROMs, emuladores, atalhos pessoais. Abra **Personalizar painéis → Atalhos → Adicionar…**, selecione seus próprios atalhos e salve. No menu Jogos, digite para buscar e use o botão direito para favoritar.
+
+## Novidades da 1.2
+
+- **Clima** da sua cidade, opcional: escolha em **Geral** e ligue em **Painéis**.
+- **Escolha do monitor** em que a barra aparece, em **Posição**.
+- **Alt+B** traz a barra para a frente por alguns segundos.
+- **Visível no Win+D**, opcional, em **Geral**.
+- **Spotify:** a roda do mouse no card muda só o volume do Spotify; sobre a capa ou a barra de tempo, avança e volta a música.
+- **Luz na cor da capa**, letreiro para nomes grandes e menus com animação de mola.
+- O botão de coração, de Músicas curtidas, saiu nesta versão.
 
 ## Dicas
 
@@ -62,3 +72,7 @@ No aplicativo, abra **Personalizar painéis → Suporte** para consultar atualiz
 - [Pedir ajuda](https://github.com/Candidon7/PainelDesktop/issues/new?template=ajuda.yml)
 
 Consulte os [relatos existentes](https://github.com/Candidon7/PainelDesktop/issues) antes de abrir um novo. As conversas são públicas. Revise capturas de tela e remova dados pessoais.
+
+## Licença
+
+Código sob a [licença MIT](LICENSE). A lista de municípios tem [licença própria](Municipios-LICENSE.txt). Dados de clima de [Open-Meteo](https://open-meteo.com/).

@@ -29,8 +29,8 @@ internal sealed partial class DesktopBar {
         if(Environment.TickCount64-closedGames<180)return;
         var anchor=RectangleToScreen(Rectangle.Ceiling(new RectangleF(box.X*ratio,box.Y*ratio,box.Width*ratio,box.Height*ratio)));
         games=new GamesMenu(this,anchor);
-        games.FormClosed+=(_,_)=>{games=null;closedGames=Environment.TickCount64;if(!Disposing)Render();};
-        games.Show();games.Activate();Render();
+        games.FormClosed+=(_,_)=>{games=null;closedGames=Environment.TickCount64;if(!Disposing){Render();ReleaseFocus();}};
+        MenuSpring.Play(games,anchor);games.Show();games.Activate();Render();
     }
     sealed class GamesMenu:Form {
         readonly DesktopBar bar;
@@ -51,14 +51,14 @@ internal sealed partial class DesktopBar {
         static RectangleF Tab(int i)=>new(199+i*88,22,84,33);
         void Filter(int mode){
             filter=mode;first=0;hot=down=-1;
-            var games=all.Where(x=>x.Group!="ModoJogo");
+            var games=all.AsEnumerable();
             if(mode==1)games=games.Where(x=>history.Stars.Contains(x.File));
             if(mode==2)games=games.Where(x=>history.Recent.Contains(x.File)).OrderBy(x=>history.Recent.IndexOf(x.File));
             string query=search.Text.Trim();
             if(query.Length>0)games=games.Where(x=>System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(
                 x.Name,query,System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace)>=0);
-            items=games.Concat(all.Where(x=>x.Group=="ModoJogo")).ToArray();
-            count=items.Count(x=>x.Group!="ModoJogo");Invalidate();
+            items=games.ToArray();
+            count=items.Length;Invalidate();
         }
         void Drop(int from,int to){
             if(bar.settingsWindow!=null){MessageBox.Show("Feche Personalizar antes de reordenar os jogos.");return;}
@@ -68,7 +68,7 @@ internal sealed partial class DesktopBar {
             var item=next.Atalhos[a];next.Atalhos.RemoveAt(a);next.Atalhos.Insert(b,item);
             try{Store.Save(next);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){MessageBox.Show(ex.Message);return;}
             bar.saved=next;bar.current=next.Clone();
-            Array.Copy(next.Atalhos.Where(x=>x.Group!="ModoJogo").ToArray(),all,count);
+            Array.Copy(next.Atalhos.ToArray(),all,count);
             Filter(0);
         }
         readonly float scale,height;
@@ -78,8 +78,8 @@ internal sealed partial class DesktopBar {
             Text="Biblioteca de jogos";
             bar=owner;
             var cfg=bar.current;
-            all=items=cfg.Atalhos.Where(x=>x.Group!="ModoJogo"||cfg.Visiveis["ModoJogo"]).OrderBy(x=>x.Group=="ModoJogo").ToArray();
-            count=items.Count(x=>x.Group!="ModoJogo");
+            all=items=cfg.Atalhos.ToArray();
+            count=items.Length;
             FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
             DoubleBuffered=true;AutoScaleMode=AutoScaleMode.None;
             BackColor=Color.FromArgb(17,29,47);
@@ -87,7 +87,7 @@ internal sealed partial class DesktopBar {
             int space=Math.Max(area.Bottom-anchor.Bottom,anchor.Top-area.Top)-16;
             scale=Math.Min(Math.Clamp(bar.ratio,.85f,2f),Math.Min((area.Width-16f)/W,space/274f));
             rows=Math.Clamp((int)((space/scale-214)/64),1,Math.Max(1,(count+1)/2));
-            height=126+rows*64+(items.Length>count?68:8)+((count+1)/2>rows?16:0);
+            height=134+rows*64+((count+1)/2>rows?16:0);
             ClientSize=new Size((int)Math.Ceiling(W*scale),(int)Math.Ceiling(height*scale));
             Location=new Point(Math.Clamp(anchor.Left,area.Left,area.Right-Width),anchor.Bottom+8+Height<=area.Bottom?anchor.Bottom+8:anchor.Top-8-Height);
             using var path=Rounded(new(0,0,Width,Height),20*scale);
@@ -180,10 +180,6 @@ internal sealed partial class DesktopBar {
         }
         RectangleF Tile(int i){
             if(i==items.Length)return new(W-128,22,109,33);
-            if(i>=count){
-                float w=270f/(items.Length-count);
-                return new(319+(i-count)*w,height-54,w-6,43);
-            }
             int row=i/2-first;
             return row<0||row>=rows?RectangleF.Empty:new(14+i%2*290,118+row*64,284,59);
         }
@@ -229,11 +225,6 @@ internal sealed partial class DesktopBar {
                 g.DrawEllipse(pen,28,80,10,10);g.DrawLine(pen,37,89,41,93);
             }
             if(count==0)DrawText(g,search.TextLength>0?"Nenhum jogo encontrado. Esc limpa a busca.":filter==1?"Clique com o botão direito em um jogo para favoritar.":filter==2?"Os jogos abertos aqui aparecerão nesta lista.":"Adicione seus jogos em Personalizar → Atalhos",bar.body,ink,new(20,111,W-40,48),true);
-            if(items.Length>count){
-                Fill(g,new(20,height-65,W-40,1),.5f,Color.FromArgb(38,pale));
-                DrawText(g,"Modo Jogo",bar.bold,ink,new(23,height-57,196,24));
-                DrawText(g,"Botão direito no jogo para favoritar",bar.small,pale,new(23,height-35,290,20));
-            }
             int total=(count+1)/2;
             if(total>rows){
                 float y=118+rows*64;
@@ -243,12 +234,10 @@ internal sealed partial class DesktopBar {
             for(int i=0;i<=items.Length;i++){
                 var r=Tile(i);if(r.IsEmpty)continue;
                 if(i==down)r.Inflate(-2,-2);
-                Color accent=i<count?pale:i==count&&i<items.Length?Color.FromArgb(117,185,255):i<items.Length?Color.FromArgb(255,156,156):pale;
-                if(light&&i>=count&&i<items.Length)accent=i==count?Color.DarkBlue:Color.Maroon;
-                if(i>=count)Fill(g,r,17,Color.FromArgb(i==hot?65:29,accent));
+                if(i>=count)Fill(g,r,17,Color.FromArgb(i==hot?65:29,pale));
                 if(i==items.Length){DrawText(g,"Personalizar",bar.bold,pale,r,true);continue;}
                 var item=items[i];
-                float size=(i>=count?38:i==hot?59-6*MathF.Pow(1-lift,3):53)-(i==down?5:0);
+                float size=(i==hot?59-6*MathF.Pow(1-lift,3):53)-(i==down?5:0);
                 var icon=bar.LoadIcon(item.File);
                 if(i<count && i==hot){
                     using var glow=new LinearGradientBrush(r,Color.FromArgb((int)(28+54*lift),Tint(icon)),Color.FromArgb(6,pale),0f);
@@ -272,13 +261,12 @@ internal sealed partial class DesktopBar {
                     else {using var brush=new SolidBrush(green);g.FillPolygon(brush,new PointF[]{new(badge.X+7,badge.Y+5),new(badge.X+15,badge.Y+10),new(badge.X+7,badge.Y+15)});}
                 }
                 string name=item.Name;
-                if(i>=count)name=name.Replace("Modo Jogo ","",StringComparison.OrdinalIgnoreCase);
                 var parts=name.Split(": ",2);
                 var label=new RectangleF(r.X+69,r.Y,r.Width-75,r.Height);
                 if(parts.Length==2){
                     DrawText(g,parts[0],series,pale,new(label.X,r.Y+9,label.Width,20));
                     DrawText(g,parts[1],gameTitle,ink,new(label.X,r.Y+26,label.Width,23));
-                }else DrawText(g,name,i<count?gameTitle:bar.bold,i<count?ink:accent,label);
+                }else DrawText(g,name,gameTitle,ink,label);
             }
         }
     }

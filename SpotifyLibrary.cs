@@ -38,32 +38,4 @@ internal static class SpotifyLibrary {
         }while(launch && watch.Elapsed.TotalSeconds<10);
         return false;
     }
-    static async Task<bool?> Contains(string uri){
-        var json=await Run("library","contains",uri);
-        if(string.IsNullOrEmpty(json))return null;
-        using var doc=JsonDocument.Parse(json);
-        return doc.RootElement.TryGetProperty("contains",out var result)&&result.TryGetProperty(uri,out var value)
-            ?value.GetBoolean():null;
-    }
-    public static async Task<bool?> Check(string title,string artist,bool save){
-        try{
-            var json=await Run("now-playing");
-            if(string.IsNullOrEmpty(json))return null;
-            using var doc=JsonDocument.Parse(json);
-            if(!doc.RootElement.TryGetProperty("currently_playing",out var current))return null;
-            var uri=current.GetProperty("uri").GetString();
-            var label=current.GetProperty("description").GetString();
-            if(uri==null||!uri.StartsWith("spotify:track:",StringComparison.Ordinal)||string.IsNullOrWhiteSpace(title)
-                ||label==null||!label.StartsWith(title,StringComparison.OrdinalIgnoreCase)
-                ||!label.Contains(artist.Split(',')[0].Trim(),StringComparison.OrdinalIgnoreCase))return null;
-            var liked=await Contains(uri);
-            if(!save||liked!=false)return liked;
-            if(await Run("library","add",uri)==null)return null;
-            for(int i=0;i<3;i++){
-                await Task.Delay(250);
-                if(await Contains(uri)==true)return true;
-            }
-        }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException){}
-        return null;
-    }
 }

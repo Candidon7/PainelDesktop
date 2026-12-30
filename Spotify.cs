@@ -2,7 +2,7 @@ using Windows.Media.Control;
 using System.Runtime.InteropServices.WindowsRuntime;
 
 internal sealed record MediaState(string Title,string Artist,string Album,bool Playing,bool Ready);
-internal sealed class Spotify : IDisposable {
+internal sealed partial class Spotify : IDisposable {
     GlobalSystemMediaTransportControlsSessionManager? manager;
     GlobalSystemMediaTransportControlsSession? session;
     string coverKey="";
@@ -18,6 +18,7 @@ internal sealed class Spotify : IDisposable {
             if(duration<=TimeSpan.Zero)return null;
             var position=timeline.Position-timeline.StartTime;
             if(State.Playing)position+=DateTimeOffset.UtcNow-timeline.LastUpdatedTime;
+            position=Seeked(position);
             return (Math.Clamp((float)(position.TotalSeconds/duration.TotalSeconds),0,1),position<TimeSpan.Zero?TimeSpan.Zero:position>duration?duration:position,duration);
         }catch(System.Runtime.InteropServices.COMException){return null;}
     }
@@ -92,18 +93,33 @@ internal sealed class Spotify : IDisposable {
                 g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.FillPath(art,shape);
             }
-            Color tint=Color.Teal;
-            float best=0;
-            for(int y=10;y<size;y+=20)for(int x=10;x<size;x+=20){
-                var pixel=scaled.GetPixel(x,y);
-                float score=pixel.GetSaturation()*(1-Math.Abs(pixel.GetBrightness()-.5f)*2);
-                if(score>best){best=score;tint=pixel;}
-            }
-            failedKey=null;Tint=tint;
+            failedKey=null;Tint=Dominant(scaled);
             coverKey=key;
         }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or IOException or ArgumentException or InvalidOperationException){
             if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();}
         }
+    }
+    // Cor que ocupa mais área na capa; detalhes pequenos e muito vivos não vencem o fundo.
+    static Color Dominant(Bitmap art){
+        var weight=new double[24];var red=new double[24];var green=new double[24];var blue=new double[24];
+        int samples=0;double colored=0;
+        for(int y=3;y<art.Height;y+=6)for(int x=3;x<art.Width;x+=6){
+            var pixel=art.GetPixel(x,y);
+            if(pixel.A<200)continue;
+            samples++;
+            float saturation=pixel.GetSaturation(),brightness=pixel.GetBrightness();
+            if(saturation<.18f||brightness<.07f||brightness>.93f)continue;
+            int bin=(int)(pixel.GetHue()/15f)%24;
+            double w=Math.Min(saturation,.6f);
+            colored++;weight[bin]+=w;red[bin]+=pixel.R*w;green[bin]+=pixel.G*w;blue[bin]+=pixel.B*w;
+        }
+        // Capa quase sem cor: luz neutra.
+        if(samples==0||colored<samples*.08)return Color.FromArgb(176,184,192);
+        // Soma os tons vizinhos para uma mesma cor não se dividir entre duas faixas.
+        int best=Enumerable.Range(0,24).MaxBy(i=>weight[(i+23)%24]+weight[i]+weight[(i+1)%24]);
+        double total=0,r=0,g=0,b=0;
+        foreach(int i in new[]{(best+23)%24,best,(best+1)%24}){total+=weight[i];r+=red[i];g+=green[i];b+=blue[i];}
+        return Color.FromArgb((int)(r/total),(int)(g/total),(int)(b/total));
     }
     public bool HasSession=>session!=null;
     public async Task<bool> Command(string action,bool play=false){

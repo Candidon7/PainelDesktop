@@ -28,6 +28,7 @@ internal static class Program {
             using var panel=new DesktopBar(config,configureEvent);
             if(args.Contains("--configurar")) panel.Shown+=(_,_)=>panel.Configure();
             Application.Run(panel);
+            if(panel.LostDesktop){instance.Dispose();DesktopBar.Reopen();}
         }catch(Exception error){
             File.WriteAllText(Path.Combine(Store.DirectoryPath,"erro.log"),error.ToString());
             MessageBox.Show(error.Message,"Painel Desktop",MessageBoxButtons.OK,MessageBoxIcon.Error);
@@ -57,7 +58,6 @@ internal sealed partial class SettingsForm : Form {
         WrapContents=false,AutoScroll=true,BackColor=Surface,Padding=new Padding(0,2,8,0)};
     string? selectedPanel;
     readonly ListView shortcuts=new();
-    readonly ComboBox group=new();
     readonly System.Windows.Forms.Timer previewDelay=new(){Interval=90};
     readonly CheckBox live=new(){Text="Prévia ao vivo",Checked=true,AutoSize=true};
     readonly CheckBox startWithWindows=new(){Text="Iniciar com o Windows",AutoSize=true};
@@ -136,8 +136,8 @@ internal sealed partial class SettingsForm : Form {
             Size=new(36,38),TextAlign=ContentAlignment.MiddleCenter});
         searchBox.Controls.Add(search);nav.Controls.Add(searchBox);
         searchBox.Click+=(_,_)=>search.Focus();
-        string[] tags=["windows início inicialização gráficos histórico","spotify música som volume bateria cpu gpu disco rede memória codex",
-            "vidro glass opacidade fonte altura largura","blur desfoque horizontal vertical","alinhamento margem deslocamento",
+        string[] tags=["windows início inicialização gráficos histórico clima cidade tempo","spotify música som volume bateria cpu gpu disco rede memória codex",
+            "vidro glass opacidade fonte altura largura","blur desfoque horizontal vertical","alinhamento margem deslocamento monitor tela",
             "jogos som vidro glass transparência","paleta claro escuro branco","jogos adicionar remover ícones","ajuda erro suporte diagnóstico feedback sugestão github atualização"];
         var groups=new List<Label>();
         void SelectSection(int index){
@@ -202,7 +202,7 @@ internal sealed partial class SettingsForm : Form {
                 }
             }
         };
-        ShowGames=()=>{search.Clear();group.SelectedIndex=0;SelectSection(Array.FindIndex(sections,s=>s.Name=="Atalhos"));shortcuts.Focus();};
+        ShowGames=()=>{search.Clear();SelectSection(Array.FindIndex(sections,s=>s.Name=="Atalhos"));shortcuts.Focus();};
         SelectSection(1);UpdateSummary();previewDelay.Stop();Shown+=(_,_)=>navigation[1].Focus();
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,8,0,0)};
         actions.Controls.Add(Button("Salvar e fechar",()=>{
@@ -261,9 +261,10 @@ internal sealed partial class SettingsForm : Form {
         foreach(var id in model.Ordem){
             var (glyph,details)=id switch{
                 "Spotify"=>("\uE8D6","Música e reprodução"), "Codex"=>("\uE943","Limite de uso"),
-                "Jogos"=>("\uE7FC","Biblioteca de jogos"), "ModoJogo"=>("\uE945","Ativar e desativar"),
+                "Jogos"=>("\uE7FC","Biblioteca de jogos"),
                 "CPU"=>("\uE950","Processador e chipset"), "GPU"=>("\uE7F4","Placa de vídeo e hotspot"),
                 "Memoria"=>("\uE964","Uso de RAM"),"Disco"=>("\uEDA2","Temperatura, leitura e gravação"),
+                "Clima"=>("\uE9CA","Cidade em Geral • Open-Meteo"),
                 "Rede"=>("\uE839","Download e upload"),"Bateria"=>("\uE83F","Dispositivos sem fio"),
                 _=>("\uE767","Volume e saída de áudio")};
             var row=new TableLayoutPanel{ColumnCount=4,RowCount=1,Height=38,Margin=new Padding(0,0,0,3),
@@ -446,12 +447,12 @@ internal sealed partial class SettingsForm : Form {
             update.Enabled=false;
             try{
                 using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(8)};
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.1.1");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.2");
                 using var release=JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/Candidon7/PainelDesktop/releases/latest"));
                 var tag=release.RootElement.GetProperty("tag_name").GetString();
                 if(!Version.TryParse(tag?.TrimStart('v'),out var remote))throw new FormatException();
                 if(update.IsDisposed)return;
-                if(remote>new Version(1,1,1)){
+                if(remote>new Version(1,2,0)){
                     if(MessageBox.Show(this,$"Versão {tag} disponível. Abrir o GitHub?","Atualização",MessageBoxButtons.YesNo)==DialogResult.Yes)
                         Process.Start(new ProcessStartInfo("https://github.com/Candidon7/PainelDesktop/releases/latest"){UseShellExecute=true})?.Dispose();
                 }else MessageBox.Show(this,$"Nenhuma versão mais recente. Última publicação no GitHub • {tag}","Painel Desktop");
@@ -469,8 +470,66 @@ internal sealed partial class SettingsForm : Form {
         var graphs=new MiniSwitch{Width=44,Height=40,Checked=model.GraficosAoPassar,AccessibleName="Gráficos ao passar o mouse sobre CPU e GPU"};
         graphs.CheckedChanged+=(_,_)=>{model.GraficosAoPassar=graphs.Checked;QueuePreview();};
         rows.Controls.Add(SettingRow("Gráficos de CPU e GPU",graphs));
+        var pin=new MiniSwitch{Width=44,Height=40,Checked=model.FixarNaAreaDeTrabalho,AccessibleName="Manter o painel visível ao usar Win+D"};
+        pin.CheckedChanged+=(_,_)=>{model.FixarNaAreaDeTrabalho=pin.Checked;QueuePreview();};
+        rows.Controls.Add(SettingRow("Visível no Win+D",pin));
+        var coverLight=new MiniSwitch{Width=44,Height=40,Checked=model.LuzDaCapa,AccessibleName="Luz da capa no Spotify"};
+        coverLight.CheckedChanged+=(_,_)=>{model.LuzDaCapa=coverLight.Checked;QueuePreview();};
+        rows.Controls.Add(SettingRow("Luz da capa",coverLight));
+        var city=new TextBox{Width=222,BackColor=Canvas,ForeColor=Paper,Text=model.Cidade?.Name.Split(',')[0]??"",MaxLength=100};
+        var places=new ComboBox{Width=372,DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=460};
+        if(model.Cidade!=null){places.Items.Add(model.Cidade);places.SelectedIndex=0;}
+        var note=new Label{Text="Open-Meteo recebe a cidade na busca e as coordenadas com Clima ativo. Ative em Painéis.",AutoSize=true,MaximumSize=new Size(630,0),ForeColor=Accent};
+        places.SelectionChangeCommitted+=(_,_)=>{model.Cidade=places.SelectedItem as Place;QueuePreview();};
+        var uf=new ComboBox{Width=372,DropDownStyle=ComboBoxStyle.DropDownList};
+        uf.Items.AddRange(Climate.States);
+        uf.SelectedIndex=Math.Max(0,Array.FindIndex(Climate.States,s=>model.Cidade?.Name.EndsWith(", "+s[5..]+", BR")==true));
+        var find=Button("Buscar",()=>{});
+        find.Click+=async (_,_)=>{
+            if(city.Text.Trim().Length<2){note.Text="Digite pelo menos duas letras.";return;}
+            find.Enabled=uf.Enabled=city.Enabled=false;
+            try{
+                var hits=await Climate.Search(city.Text.Trim(),uf.SelectedIndex);
+                if(places.IsDisposed)return;
+                places.Items.Clear();places.Items.AddRange(hits);
+                note.Text=hits.Length==0?"Cidade não encontrada.":"Escolha uma cidade na lista e ative Clima em Painéis. Dados de Open-Meteo.";
+                if(hits.Length>0)places.DroppedDown=true;
+            }catch(Exception){if(!note.IsDisposed)note.Text="Busca indisponível. Tente novamente.";}
+            finally{if(!find.IsDisposed)find.Enabled=uf.Enabled=city.Enabled=true;}
+        };
+        var search=new FlowLayoutPanel{Width=389,Height=40};
+        search.Controls.AddRange([city,find]);
+        rows.Controls.Add(SettingRow("Clima • estado (UF)",uf));
+        var searchRow=SettingRow("Busca mundial",search);
+        rows.Controls.Add(searchRow);
+        rows.Controls.Add(SettingRow("Cidade",places));
+        places.BackColor=uf.BackColor=Canvas;
+        places.ForeColor=uf.ForeColor=Paper;
+        places.FlatStyle=uf.FlatStyle=FlatStyle.Flat;
+        places.MaxDropDownItems=12;
+        void LoadTowns(bool initial){
+            searchRow.Visible=uf.SelectedIndex==0;
+            if(uf.SelectedIndex<=0){
+                note.Text="Busque uma cidade ou escolha a UF para listar os municípios. Dados do Open-Meteo.";
+                return;
+            }
+            var towns=Climate.Towns(uf.SelectedIndex,out int capital);
+            places.BeginUpdate();
+            try{
+                places.Items.Clear();
+                places.Items.AddRange(towns);
+                int saved=initial?Array.FindIndex(towns,t=>t.Name==model.Cidade?.Name):-1;
+                if(initial&&saved<0&&model.Cidade!=null)saved=places.Items.Add(model.Cidade);
+                places.SelectedIndex=saved>=0?saved:capital;
+            }finally{places.EndUpdate();}
+            note.Text="A capital é a opção inicial. Escolha outro município se preferir. Clima ativo envia coordenadas ao Open-Meteo.";
+            if(!initial){model.Cidade=(Place?)places.SelectedItem;QueuePreview();}
+        }
+        uf.SelectedIndexChanged+=(_,_)=>LoadTowns(false);
+        LoadTowns(true);
+        rows.Controls.Add(note);
         var update=UpdateButton();
-        rows.Controls.Add(SettingRow("Painel Desktop 1.1.1",update));
+        rows.Controls.Add(SettingRow("Painel Desktop 1.2.0",update));
         page.Controls.Add(rows);
         return page;
     }
@@ -491,6 +550,18 @@ internal sealed partial class SettingsForm : Form {
             align.Controls.Add(button);
         }
         SelectAlignment(model.Posicao);
+        var monitor=new ComboBox{Width=300,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=Canvas,ForeColor=Paper,AccessibleName="Monitor da barra"};
+        var screens=Screen.AllScreens;
+        var ids=new List<string>{""};
+        monitor.Items.Add("Principal");
+        for(int i=0;i<screens.Length;i++){
+            ids.Add(screens[i].DeviceName);
+            monitor.Items.Add($"Monitor {i+1} • {screens[i].Bounds.Width} × {screens[i].Bounds.Height}{(screens[i].Primary?" (principal)":"")}");
+        }
+        if(model.Monitor.Length>0&&!ids.Contains(model.Monitor)){ids.Add(model.Monitor);monitor.Items.Add("Monitor desconectado");}
+        monitor.SelectedIndex=Math.Max(0,ids.IndexOf(model.Monitor));
+        monitor.SelectedIndexChanged+=(_,_)=>{model.Monitor=ids[monitor.SelectedIndex];QueuePreview();};
+        rows.Controls.Add(SettingRow("Monitor",monitor));
         rows.Controls.Add(SettingRow("Alinhamento",align));
         Slider(rows,"Deslocamento horizontal",-950,950,1,model.Deslocamento,v=>model.Deslocamento=v," px");
         Slider(rows,"Margem superior",0,650,1,model.Topo,v=>model.Topo=v," px");
@@ -498,19 +569,9 @@ internal sealed partial class SettingsForm : Form {
     }
     Control ShortcutsPage(){
         var host=new Panel{Dock=DockStyle.Fill};
-        var tabs=new FlowLayoutPanel{Dock=DockStyle.Top,Height=54};
-        var games=Button("Jogos",()=>group.SelectedIndex=0);
-        var mode=Button("Modo Jogo",()=>group.SelectedIndex=1);
-        tabs.Controls.AddRange([games,mode]);
-        void UpdateTabs(){
-            games.BackColor=IsMode?Line:Accent;games.ForeColor=IsMode?Paper:Canvas;
-            mode.BackColor=IsMode?Accent:Line;mode.ForeColor=IsMode?Canvas:Paper;
-        }
         var shortcutImages=new ImageList{ImageSize=new Size(26,26),ColorDepth=ColorDepth.Depth32Bit};
         shortcuts.SmallImageList=shortcutImages;
-        host.Disposed+=(_,_)=>{group.Dispose();shortcutImages.Dispose();};
-        group.Items.AddRange(["Jogos","Modo Jogo"]);group.SelectedIndex=0;
-        group.SelectedIndexChanged+=(_,_)=>{UpdateTabs();FillShortcuts();};UpdateTabs();
+        host.Disposed+=(_,_)=>shortcutImages.Dispose();
         StyleList(shortcuts);shortcuts.Columns.Add("Atalho",610);shortcuts.ShowItemToolTips=true;shortcuts.SizeChanged+=(_,_)=>shortcuts.Columns[0].Width=Math.Max(100,shortcuts.ClientSize.Width-4);
         var actions=Actions();
         actions.Controls.Add(Button("Adicionar…",AddShortcut));
@@ -521,16 +582,13 @@ internal sealed partial class SettingsForm : Form {
         }));
         actions.Controls.Add(Button("Subir",()=>MoveShortcut(-1)));
         actions.Controls.Add(Button("Descer",()=>MoveShortcut(1)));
-        host.Controls.Add(shortcuts);host.Controls.Add(actions);host.Controls.Add(tabs);
+        host.Controls.Add(shortcuts);host.Controls.Add(actions);
         return host;
     }
-    bool IsMode=>group.SelectedIndex==1;
-    bool InGroup(Shortcut s)=>(s.Group=="ModoJogo")==IsMode;
     void FillShortcuts(){
         shortcuts.BeginUpdate();_=shortcuts.SmallImageList!.Handle;shortcuts.Items.Clear();UpdateSummary();
         for(int i=0;i<model.Atalhos.Count;i++){
             var entry=model.Atalhos[i];
-            if(!InGroup(entry))continue;
             var item=new ListViewItem("  "+entry.Name){Tag=i,ToolTipText=entry.File,BackColor=shortcuts.Items.Count%2==0?Surface:Line};
             var images=shortcuts.SmallImageList!;
             if(!images.Images.ContainsKey(entry.File)){
@@ -551,8 +609,8 @@ internal sealed partial class SettingsForm : Form {
         using var selector=new OpenFileDialog{Title="Escolher atalhos ou aplicativos",Multiselect=true,Filter="Atalhos e aplicativos|*.lnk;*.exe;*.url;*.cmd;*.bat"};
         if(selector.ShowDialog(this)!=DialogResult.OK)return;
         foreach(string path in selector.FileNames){
-            if(model.Atalhos.Any(s=>InGroup(s)&&string.Equals(s.File,path,StringComparison.OrdinalIgnoreCase)))continue;
-            model.Atalhos.Add(new(Path.GetFileNameWithoutExtension(path),path,IsMode?"ModoJogo":null));
+            if(model.Atalhos.Any(s=>string.Equals(s.File,path,StringComparison.OrdinalIgnoreCase)))continue;
+            model.Atalhos.Add(new(Path.GetFileNameWithoutExtension(path),path));
         }
         FillShortcuts();
     }
