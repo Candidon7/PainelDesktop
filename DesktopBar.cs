@@ -742,11 +742,23 @@ internal sealed partial class Layer : IDisposable {
     [DllImport("gdi32")]static extern nint CreateDIBSection(nint dc,ref BitmapHeader info,uint usage,out nint bits,nint section,uint offset);
     [DllImport("user32",SetLastError=true)]static extern bool UpdateLayeredWindow(nint h,nint screen,ref P at,ref P size,nint dc,ref P source,uint key,ref Blend blend,uint flags);
     [DllImport("user32")]static extern bool SetWindowPos(nint h,nint after,int x,int y,int w,int height,uint flags);
+    [DllImport("user32",EntryPoint="FindWindowW",CharSet=CharSet.Unicode)]static extern nint FindWindow(string type,string? title);
+    [DllImport("user32")]static extern nint GetWindow(nint h,uint command);
+    [DllImport("user32",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(nint h,int index);
     nint dc,handle,previous;
     Bitmap? bitmap;
     // Só quando a barra pertence à área de trabalho é preciso não mexer na dona.
     public static bool KeepOwner;
-    public static void ToBottom(nint h)=>SetWindowPos(h,1,0,0,0,0,KeepOwner?0x213u:19u);
+    // "Para o fundo" quer dizer logo acima da área de trabalho. No Win+D o Windows traz a área de
+    // trabalho para a frente, e o fundo absoluto deixava a barra escondida atrás dela.
+    public static void ToBottom(nint h){
+        var desktop=KeepOwner?FindWindow("Progman",null):0;
+        if(desktop==0){SetWindowPos(h,1,0,0,0,0,19);return;}
+        var above=GetWindow(desktop,3);
+        // Entre as janelas "sempre na frente" não se entra: aí a barra vai para o topo das comuns (-2).
+        nint after=above==0||above==h||(GetWindowLongPtr(above,-20)&8)!=0?-2:above;
+        SetWindowPos(h,after,0,0,0,0,0x213);
+    }
     public Graphics Begin(int width,int height){
         if(bitmap==null || bitmap.Width!=width || bitmap.Height!=height){
             ReleaseBitmap();

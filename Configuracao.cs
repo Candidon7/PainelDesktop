@@ -529,7 +529,7 @@ internal sealed partial class SettingsForm : Form {
         LoadTowns(true);
         rows.Controls.Add(note);
         var update=UpdateButton();
-        rows.Controls.Add(SettingRow("Painel Desktop 1.2.2",update));
+        rows.Controls.Add(SettingRow("Painel Desktop 1.2.3",update));
         page.Controls.Add(rows);
         return page;
     }

@@ -25,7 +25,8 @@ internal sealed class Sampler : IDisposable {
         var os=Enabled("CPU")||Enabled("Memoria")?DesktopMetrics.SystemValues():EmptySystem;
         var t=Enabled("CPU")||Enabled("GPU")||Enabled("Disco")?DesktopMetrics.Sensors():EmptySensors;
         double? gpuLoad=t[1];
-        if(Enabled("GPU") && t[6]==null && t[1]==null && t[2]==null && t[3]==null)
+        // Em algumas placas o HWiNFO dá as temperaturas mas não o uso; aí o uso vem do Windows.
+        if(Enabled("GPU") && t[6]==null && t[1]==null)
             gpuLoad=gpuCounters.Read();
         else gpuCounters.Dispose();
         var now=DateTime.UtcNow;
