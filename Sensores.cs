@@ -45,6 +45,8 @@ public class DesktopMetrics {
  if(group.StartsWith("CPU [#0]")&&(name=="CPU Package"||name=="CPU (Tctl/Tdie)")&&!o[0].HasValue)o[0]=v;
  if(group.StartsWith("S.M.A.R.T.") && group.Contains("["+Environment.GetEnvironmentVariable("SystemDrive")+"]") && name=="Drive Temperature")o[4]=v;
  if(group.Contains("(Intel PCH)") && name=="PCH Temperature")o[5]=v;
+ // Em placas AMD não há "(Intel PCH)": o chipset vem do sensor da placa-mãe (tipo 1 = temperatura).
+ if((name=="Chipset Temperature"||name=="Chipset")&&BitConverter.ToInt32(b,p)==1&&!o[5].HasValue)o[5]=v;
  if(!TryGpuGroup(group,out var gpuKey))continue;
  // De tempos em tempos o HWiNFO mantém o grupo, mas apaga nomes e valores das leituras.
  if(name.Length==0){blank.Add(gpuKey);continue;}
