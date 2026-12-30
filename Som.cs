@@ -196,7 +196,7 @@ internal sealed class SoundPanel : Form {
     readonly Label notice=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
     readonly System.Windows.Forms.Timer pointerTimer=new(){Interval=25};
     int hoveredOutput=-1;
-    bool syncing, pointerEntered;
+    bool syncing, pointerEntered, clickedOutside;
     int outsideTicks;
     long openedAt;
     const double targetOpacity=1;
@@ -219,10 +219,11 @@ internal sealed class SoundPanel : Form {
             var pointer=Cursor.Position;
             if(Bounds.Contains(pointer)){
                 pointerEntered=true;
-                outsideTicks=0;
+                outsideTicks=0;clickedOutside=false;
             }else if(MouseButtons!=MouseButtons.None){
-                if(!anchor.Contains(pointer) && !slider.Capture)Close();
-            }else if(pointerEntered && ++outsideTicks>=20)Close();
+                // Fecha só depois de soltar o botão: fechar no meio do clique atrapalhava o play e pause da barra.
+                if(!anchor.Contains(pointer) && !slider.Capture)clickedOutside=true;
+            }else if(clickedOutside || pointerEntered && ++outsideTicks>=20)Close();
         };
         Shown+=(_,_)=>pointerTimer.Start();
         FormClosed+=(_,_)=>{pointerTimer.Dispose();audio.DisconnectMeter();};

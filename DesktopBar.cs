@@ -82,7 +82,10 @@ internal sealed partial class DesktopBar : Form {
             var target=At(e.Location);
             var activates=target?.Hint==pressed;
             pressed="";Capture=false;Render();
+            var openGames=games;
             if(activates)target?.Action?.Invoke();
+            // Clique em outra parte da barra: a biblioteca de jogos fecha depois de o clique valer.
+            if(openGames!=null&&games==openGames)openGames.Close();
         };
         Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();PinToDesktop();_=Sample();};
         pointerWatch.Tick+=(_,_)=>{

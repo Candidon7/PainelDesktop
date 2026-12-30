@@ -23,6 +23,8 @@ internal sealed partial class DesktopBar {
         base.OnHandleDestroyed(e);
     }
     protected override void WndProc(ref Message message){
+        // Com um menu aberto, o clique na barra não a ativa: ativar fechava o menu na hora e o Windows perdia o clique.
+        if(message.Msg==0x21&&(soundPanel!=null||games!=null)){message.Result=3;return;}
         if(message.Msg==0x312&&message.WParam==PeekId){
             // Uma tecla sem função entre o Alt e a soltura: sem isso o programa na frente
             // entende "Alt sozinho", vai para o menu dele e o cursor sai do texto.
