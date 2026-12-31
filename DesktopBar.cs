@@ -800,8 +800,12 @@ internal sealed partial class Layer : IDisposable {
         var at=new P(x,y);
         var point=new P(0,0);
         var blend=new Blend{Alpha=255,Format=1};
-        UpdateLayeredWindow(h,0,ref at,ref size,dc,ref point,0,ref blend,2);
+        Drawn=bitmap.Size;
+        if(!UpdateLayeredWindow(h,0,ref at,ref size,dc,ref point,0,ref blend,2))Failure=Marshal.GetLastWin32Error();
     }
+    // Último tamanho desenhado e o erro do Windows, se o desenho não entrou.
+    public Size Drawn;
+    public int Failure;
     void ReleaseBitmap(){
         bitmap?.Dispose();bitmap=null;
         if(handle==0)return;

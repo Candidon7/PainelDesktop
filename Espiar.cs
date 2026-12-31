@@ -33,6 +33,8 @@ internal sealed partial class DesktopBar {
             return;
         }
         if(message.Msg==ExplorerBack){desktopOwner=0;PinToDesktop();}
+        // Antes de mudar posição ou tamanho: a barra não aceita ser encolhida.
+        if(message.Msg==0x46)KeepSize(ref message);
         base.WndProc(ref message);
     }
     void StartPeek(){
