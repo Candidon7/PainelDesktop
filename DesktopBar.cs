@@ -87,7 +87,7 @@ internal sealed partial class DesktopBar : Form {
             // Clique em outra parte da barra: a biblioteca de jogos fecha depois de o clique valer.
             if(openGames!=null&&games==openGames)openGames.Close();
         };
-        Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();PinToDesktop();_=Sample();};
+        Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();PinToDesktop();_=Sample();WatchOtherScreen();};
         pointerWatch.Tick+=(_,_)=>{
             var point=Cursor.Position;
             if(WindowFromPoint(point)==Handle)MovePointer(PointToClient(point));
@@ -398,7 +398,7 @@ internal sealed partial class DesktopBar : Form {
         var x=current.Posicao switch{"Esquerda"=>area.Left-18*ratio,"Direita"=>area.Right-width+18*ratio,_=>area.Left+(area.Width-width)/2f};
         x+=(float)current.Deslocamento*dpi;
         x=Math.Clamp(x,area.Left-24*ratio,Math.Max(area.Left-24*ratio,area.Right-width+24*ratio));
-        int top=area.Top+(int)Math.Round(current.Topo*dpi-pad*ratio);
+        int top=area.Top+(int)Math.Round(current.Topo*dpi-pad*ratio)+nudgeOffset;
         using(var g=layer.Begin(width,layerHeight)){    
             g.SmoothingMode=SmoothingMode.AntiAlias;
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
@@ -714,7 +714,7 @@ internal sealed partial class DesktopBar : Form {
     }
     protected override void Dispose(bool disposing){
         if(disposing){
-            games?.Close();samples.Dispose();motion.Dispose();pointerWatch.Dispose();shortcutMotion.Dispose();tray.Visible=false;tray.Dispose();menu.Dispose();tips.Dispose();
+            games?.Close();samples.Dispose();nudge.Dispose();motion.Dispose();pointerWatch.Dispose();shortcutMotion.Dispose();tray.Visible=false;tray.Dispose();menu.Dispose();tips.Dispose();
             foreach(var b in icons.Values)b?.Dispose();
             soundPanel?.Close();audio.Dispose();spotify.Dispose();sampler.Dispose();shadows.Dispose();layer.Dispose();
             foreach(var halo in batteryHalos.Values)halo.Dispose();batteryHalos.Clear();

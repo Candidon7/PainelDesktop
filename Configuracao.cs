@@ -98,6 +98,8 @@ internal sealed partial class SettingsForm : Form {
         header.Controls.Add(new Label{Text="\uECA5",Font=new Font("Segoe Fluent Icons",17F),Width=48,
             ForeColor=Accent,Dock=DockStyle.Left,TextAlign=ContentAlignment.MiddleLeft});
         header.Controls.Add(summary);
+        var channel=ChannelLink();header.Controls.Add(channel);channel.BringToFront();
+        header.Layout+=(_,_)=>channel.Location=new Point((header.ClientSize.Width-channel.Width)/2,(header.ClientSize.Height-channel.Height)/2);
         outer.Controls.Add(header,0,0);
         var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Margin=new Padding(0)};
         layout.ColumnStyles.Add(new(SizeType.Absolute,212));
@@ -452,7 +454,7 @@ internal sealed partial class SettingsForm : Form {
                 var tag=release.RootElement.GetProperty("tag_name").GetString();
                 if(!Version.TryParse(tag?.TrimStart('v'),out var remote))throw new FormatException();
                 if(update.IsDisposed)return;
-                if(remote>new Version(1,2,2)){
+                if(remote>typeof(Support).Assembly.GetName().Version){
                     if(MessageBox.Show(this,$"Versão {tag} disponível. Abrir o GitHub?","Atualização",MessageBoxButtons.YesNo)==DialogResult.Yes)
                         Process.Start(new ProcessStartInfo("https://github.com/Candidon7/PainelDesktop/releases/latest"){UseShellExecute=true})?.Dispose();
                 }else MessageBox.Show(this,$"Nenhuma versão mais recente. Última publicação no GitHub • {tag}","Painel Desktop");
