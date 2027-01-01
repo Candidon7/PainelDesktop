@@ -32,7 +32,12 @@ internal sealed partial class SystemAudio : IDisposable {
             Check(volume.GetMasterVolumeLevelScalar(out var scalar));
             Check(volume.GetMute(out bool muted));
             return new((int)Math.Round(scalar*100),muted,current,outputName);
-        }catch(COMException){return new(0,false,null);}
+        }catch(COMException){
+            // O áudio do Windows pode cair e voltar: larga a conexão velha para a próxima leitura abrir outra.
+            try{DisconnectMeter();Release(endpoint);}catch(COMException){}
+            endpoint=null;current=null;
+            return new(0,false,null);
+        }
     }
     // Aumentar o volume também tira do mudo, como as teclas do Windows.
     public void SetVolume(int value){
@@ -485,7 +490,7 @@ internal sealed class SoundPanel : Form {
     internal void SetRelief(Relief skin){
         relief=skin;BackColor=skin.Base;ForeColor=skin.Ink;
         slider.Skin=skin;percent.ForeColor=skin.Ink;apps.Skin=skin;apps.ForeColor=skin.Ink;
-        mute.BackColor=skin.Sunken;mute.ForeColor=skin.Ink;
+        mute.Region=null;mute.BackColor=skin.Sunken;mute.ForeColor=skin.Ink;
         outputs.BackColor=microphones.BackColor=skin.Base;outputs.ForeColor=microphones.ForeColor=skin.Ink;
         tabs.Skin=skin;tabs.ForeColor=skin.Ink;
         outputs.ThumbColor=microphones.ThumbColor=skin.Accent;

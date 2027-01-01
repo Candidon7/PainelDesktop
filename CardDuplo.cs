@@ -195,7 +195,8 @@ internal sealed partial class DesktopBar {
         if(line.Time is {Fraction:>0} t){
             // No relevo só o anel toma a cor do tema; o card segue com a cor da fonte.
             using var done=new Pen(Relief.Of(current)?.Accent??accent,3){StartCap=LineCap.Round,EndCap=LineCap.Round};
-            g.DrawArc(done,ring,-90,360*t.Fraction);
+            // Arco quase zero (comeco da faixa) faz o Windows falhar no desenho: minimo de meio grau.
+            g.DrawArc(done,ring,-90,Math.Max(.5f,360*t.Fraction));
         }
         // App de música fechado: o play abre e já toca.
         bool start=!line.Open&&line.App!="";

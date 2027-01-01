@@ -689,7 +689,9 @@ internal class RoundedButton : Button {
     protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}
     protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
     protected override void OnPaint(PaintEventArgs e){
-        e.Graphics.Clear(Parent?.BackColor??BackColor);
+        // Sobre um painel transparente os cantos saíam pretos: limpa com o primeiro fundo sólido atrás.
+        var behind=Parent;while(behind!=null&&behind.BackColor.A<255)behind=behind.Parent;
+        e.Graphics.Clear(behind?.BackColor??BackColor);
         e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         var rect=new Rectangle(0,0,Width-1,Height-1);
         using var path=Rounded(rect,8);
