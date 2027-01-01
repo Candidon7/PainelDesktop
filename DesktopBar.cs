@@ -136,7 +136,7 @@ internal sealed partial class DesktopBar : Form {
             PresentSettings(window);return;
         }
         var dialog=new SettingsForm(saved,Apply,s=>{
-            s.EstiloCard=saved.EstiloCard;Store.Save(s);saved=s;Apply(s);
+            s.EstiloSom=saved.EstiloSom;s.EstiloCard=saved.EstiloCard;Store.Save(s);saved=s;Apply(s);
         });
         settingsWindow=dialog;
         dialog.FormClosed+=(_,_)=>{
@@ -757,6 +757,12 @@ internal sealed partial class DesktopBar : Form {
         var anchor=RectangleToScreen(Rectangle.Ceiling(new RectangleF(box.X*ratio,box.Y*ratio,box.Width*ratio,box.Height*ratio)));
         var panel=new SoundPanel(audio,anchor,()=>{sound=audio.Read();Render();});
         soundPanel=panel;
+        panel.SetGraph(current.EstiloSom);
+        panel.GraphChanged=style=>{
+            current.EstiloSom=saved.EstiloSom=style;
+            try{Store.Save(saved);}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException){Support.Record(Support.Area.Preferencias,e);}
+        };
         var area=Screen.FromRectangle(anchor).WorkingArea;
         int gap=Math.Max(8,(int)Math.Round(8*ratio));
         int left=Math.Clamp(anchor.Right-panel.Width,area.Left,Math.Max(area.Left,area.Right-panel.Width));

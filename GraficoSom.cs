@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
 // Gráfico de som da janela de Volume: ouve o que está saindo no dispositivo padrão
@@ -135,6 +135,9 @@ internal sealed class Espectro : IDisposable {
     readonly int[] hold=new int[Bars];
     readonly OuvinteDeSom listener=new(Size);
     int position;
+    // 0 barras coloridas, 1 onda, 2 espectro.
+    internal int Estilo;
+    float fase;
     float reference=-24;
     internal float OutputLevel=>listener.Level;
 
@@ -161,6 +164,8 @@ internal sealed class Espectro : IDisposable {
             else peak[i]=Math.Max(0,peak[i]-.025f);
             changed|=Math.Abs(level[i]-old)>.004f||Math.Abs(peak[i]-oldPeak)>.004f;
         }
+        // A onda anda enquanto há som.
+        if(Estilo==1&&Activity>.01f){fase+=.16f;changed=true;}
         return changed;
     }
 
@@ -216,10 +221,53 @@ internal sealed class Espectro : IDisposable {
         }
     }
 
-    internal void Draw(Graphics g,float x,float y,float w,Color? solid=null){
+    // Onda no lugar das barras: graves, médios e agudos movem cada um a sua linha.
+    void DrawWave(Graphics g,float x,float y,float w,Color accent){
+        float Band(int from,int to){float sum=0,top=0;for(int i=from;i<to;i++){sum+=level[i];top=Math.Max(top,level[i]);}return Math.Clamp(top*.75f+sum/(to-from)*.9f,0,1);}
+        var waves=new[]{(Amp:Band(0,12),Turns:1.6f,Shift:0f,Alpha:255,Width:2.2f),
+                        (Amp:Band(12,28),Turns:2.7f,Shift:2.1f,Alpha:150,Width:1.5f),
+                        (Amp:Band(28,44),Turns:4.1f,Shift:4.4f,Alpha:90,Width:1.1f)};
+        const int points=96;
+        for(int n=waves.Length-1;n>=0;n--){
+            var wave=waves[n];
+            var top=new PointF[points];var bottom=new PointF[points];
+            for(int i=0;i<points;i++){
+                float t=i/(points-1f),edge=MathF.Pow(Math.Max(0,MathF.Sin(MathF.PI*t)),1.6f);
+                float v=Math.Min(25,wave.Amp*34)*edge*MathF.Sin(t*wave.Turns*2*MathF.PI+wave.Shift+fase);
+                top[i]=new(x+t*w,y-v);bottom[i]=new(x+t*w,y+v*.55f);
+            }
+            using(var area=new GraphicsPath()){
+                area.AddCurve(top);area.AddCurve(bottom.Reverse().ToArray());area.CloseFigure();
+                using var fill=new SolidBrush(Color.FromArgb(wave.Alpha/6,accent));g.FillPath(fill,area);
+            }
+            using var line=new Pen(Color.FromArgb(wave.Alpha,accent),wave.Width){StartCap=LineCap.Round,EndCap=LineCap.Round};
+            g.DrawCurve(line,top);
+            using var echo=new Pen(Color.FromArgb(wave.Alpha/3,accent),wave.Width*.7f);
+            g.DrawCurve(echo,bottom);
+        }
+    }
+
+    // Espectro: barrinhas em pé, com a frequência mais forte em destaque.
+    void DrawSpectrum(Graphics g,float x,float y,float w,Color ink,Color accent){
+        const int count=22;
+        float step=Math.Min(9,w/count),start=x+(w-step*count)/2,floor=y+18;
+        Span<float> value=stackalloc float[count];
+        int best=0;
+        for(int i=0;i<count;i++){
+            value[i]=Math.Max(level[2*i],level[2*i+1]);
+            if(value[i]>value[best])best=i;
+        }
+        for(int i=0;i<count;i++){
+            using var pen=new Pen(i==best&&value[i]>.05f?accent:ink,step*.55f){StartCap=LineCap.Round,EndCap=LineCap.Round};
+            g.DrawLine(pen,start+i*step+step/2,floor-Math.Max(.3f,value[i]*36),start+i*step+step/2,floor);
+        }
+    }
+    internal void Draw(Graphics g,float x,float y,float w,Color? solid=null,Color? ink=null){
         const float height=18;
         var state=g.Save();
         g.SmoothingMode=SmoothingMode.AntiAlias;
+        if(Estilo==1){DrawWave(g,x,y,w,solid??Color.FromArgb(105,241,226));g.Restore(state);return;}
+        if(Estilo==2){DrawSpectrum(g,x,y,w,ink??Color.White,solid??Color.FromArgb(255,106,61));g.Restore(state);return;}
         float step=w/Bars,width=step-2;
         using var colors=new LinearGradientBrush(new RectangleF(x-1,y-25,w+2,50),Color.White,Color.White,0f){
             InterpolationColors=new ColorBlend{

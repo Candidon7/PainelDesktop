@@ -36,7 +36,7 @@ Alt+B traz a barra para a frente por 5 segundos; pressione de novo para esconder
 
 Enquanto a música toca, o bloco Spotify acende na cor da capa. Para desligar, use Geral → Luz da capa.
 
-Gire a roda do mouse sobre o card do Spotify para mudar só o volume do Spotify. Tocando, clique no gráfico ao lado da capa para trocar o estilo: memo de voz, ponteiro ou espectro.
+Gire a roda do mouse sobre o card do Spotify para mudar só o volume do Spotify. Tocando, clique no gráfico ao lado da capa para trocar o estilo: memo de voz, ponteiro ou espectro. Na janela de Volume, o clique no gráfico troca entre barras coloridas, onda e espectro.
 
 Role a roda do mouse sobre a capa ou a barra de tempo para avançar ou voltar 5 segundos na mesma música.
 

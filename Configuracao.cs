@@ -169,7 +169,7 @@ internal sealed partial class SettingsForm : Form {
                 groups.Add(heading);nav.Controls.Add(heading);
             }
             var entry=Button(sections[i].Name,()=>{search.Clear();SelectSection(index);});
-            ((RoundedButton)entry).Glyph=glyphs[i];entry.AutoSize=false;entry.Size=new(177,43);entry.TextAlign=ContentAlignment.MiddleLeft;
+            ((RoundedButton)entry).Glyph=glyphs[i];((RoundedButton)entry).Outline=null;entry.AutoSize=false;entry.Size=new(177,43);entry.TextAlign=ContentAlignment.MiddleLeft;
             entry.Margin=new Padding(0,0,0,5);navigation.Add(entry);nav.Controls.Add(entry);
         }
         var empty=new Label{Text="Nenhuma seção encontrada",Size=new(170,54),Visible=false,ForeColor=Accent};
@@ -232,7 +232,7 @@ internal sealed partial class SettingsForm : Form {
     static Button Button(string label,Action click,bool primary=false){
         var b=new RoundedButton{Text=label,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
             Padding=new Padding(10,3,10,3),Margin=new Padding(0,0,8,0),FlatStyle=FlatStyle.Flat,
-            BackColor=primary?Accent:Line,ForeColor=primary?Canvas:Paper};
+            BackColor=primary?Accent:Color.FromArgb(46,72,102),ForeColor=primary?Canvas:Paper,Outline=primary?null:Color.FromArgb(94,130,166)};
         b.FlatAppearance.BorderSize=0;b.Click+=(_,_)=>click();return b;
     }
     static FlowLayoutPanel Actions()=>new(){Dock=DockStyle.Bottom,Height=62,Padding=new Padding(0,10,0,0)};
@@ -511,11 +511,11 @@ internal sealed partial class SettingsForm : Form {
         var alert=new MiniSwitch{Width=44,Height=40,Checked=model.AlertaTemperatura,AccessibleName="Alerta de temperatura"};
         alert.CheckedChanged+=(_,_)=>{model.AlertaTemperatura=alert.Checked;QueuePreview();};
         rows.Controls.Add(SettingRow("Alerta de temperatura",alert));
-        Slider(rows,"Limite da CPU",60,100,1,model.LimiteCpu,v=>model.LimiteCpu=(int)v," °C");
-        Slider(rows,"Limite da GPU",60,100,1,model.LimiteGpu,v=>model.LimiteGpu=(int)v," °C");
+        Slider(rows,"Limite da CPU",40,100,1,model.LimiteCpu,v=>model.LimiteCpu=(int)v," °C");
+        Slider(rows,"Limite da GPU",40,100,1,model.LimiteGpu,v=>model.LimiteGpu=(int)v," °C");
         var notify=new MiniSwitch{Width=44,Height=40,Checked=model.AvisoTemperatura,AccessibleName="Aviso do Windows para temperatura"};
         notify.CheckedChanged+=(_,_)=>{model.AvisoTemperatura=notify.Checked;QueuePreview();};
-        rows.Controls.Add(SettingRow("Aviso do Windows",notify));
+        rows.Controls.Add(SettingRow("Notificar no Windows",notify));
         var city=new TextBox{Width=222,BackColor=Canvas,ForeColor=Paper,Text=model.Cidade?.Name.Split(',')[0]??"",MaxLength=100};
         var places=new ComboBox{Width=372,DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=460};
         if(model.Cidade!=null){places.Items.Add(model.Cidade);places.SelectedIndex=0;}
@@ -638,6 +638,9 @@ internal sealed partial class SettingsForm : Form {
                     if(File.Exists(path)){
                         using var icon=new Icon(path,64,64);
                         images.Images.Add(entry.File,icon);
+                    }else if(File.Exists(entry.File)){   // sem .ico ao lado: o icone do proprio programa, como no menu Jogos
+                        using var own=Icon.ExtractAssociatedIcon(entry.File);
+                        if(own!=null)images.Images.Add(entry.File,own);
                     }
                 }catch(Exception e) when(e is ArgumentException or IOException or UnauthorizedAccessException){}
             }
@@ -676,6 +679,7 @@ internal sealed partial class SettingsForm : Form {
 }
 
 internal class RoundedButton : Button {
+    internal Color? Outline;   // contorno: o botao parece botao mesmo sem o mouse
     internal string? Glyph;
     internal bool ShowColor;
     bool hovering;
@@ -689,8 +693,9 @@ internal class RoundedButton : Button {
         e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         var rect=new Rectangle(0,0,Width-1,Height-1);
         using var path=Rounded(rect,8);
-        using var brush=new SolidBrush(hovering?ControlPaint.Light(BackColor,.06f):BackColor);
+        using var brush=new SolidBrush(hovering?ControlPaint.Light(BackColor,Outline==null?.06f:.25f):BackColor);
         e.Graphics.FillPath(brush,path);
+        if(Outline is Color border){using var edge=new Pen(border);e.Graphics.DrawPath(edge,path);}
         if(Focused){using var pen=new Pen(Color.FromArgb(139,205,255));e.Graphics.DrawPath(pen,path);}
         rect.Inflate(-6,0);
         if(ShowColor){using var dot=new SolidBrush(ColorTranslator.FromHtml(Text)); e.Graphics.FillEllipse(dot,10,11,17,17);rect.X+=16;rect.Width-=16;}

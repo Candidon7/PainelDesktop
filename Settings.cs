@@ -21,6 +21,8 @@ internal sealed class Settings {
     public bool GraficosAoPassar {get;set;}=true;
     public bool FixarNaAreaDeTrabalho {get;set;}
     public bool LuzDaCapa {get;set;}=true;
+    // Gráfico da janela de Volume: 0 barras, 1 onda, 2 espectro.
+    public int EstiloSom {get;set;}
     // Gráfico do card de música: 0 memo de voz, 1 ponteiro, 2 espectro.
     public int EstiloCard {get;set;}=2;
     public bool NavegadorNoCard {get;set;}=true;
@@ -79,8 +81,8 @@ internal sealed class Settings {
         Alcance=Math.Clamp(Alcance,0,30);
         Tamanho=Math.Clamp(Tamanho,.65,1.45);
         Espaco=Math.Clamp(Espaco,0,32);
-        LimiteCpu=Math.Clamp(LimiteCpu,60,100);
-        LimiteGpu=Math.Clamp(LimiteGpu,60,100);
+        LimiteCpu=Math.Clamp(LimiteCpu,40,100);
+        LimiteGpu=Math.Clamp(LimiteGpu,40,100);
     }
 }
 

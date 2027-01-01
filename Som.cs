@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 internal sealed record SoundDevice(string Id,string Name);
 internal sealed record SoundState(int Volume,bool Muted,string? Device,string? OutputName=null);
@@ -224,6 +224,10 @@ internal sealed class SoundPanel : Form {
     Bitmap? surface;
     readonly SoundHeader header=new(){BackColor=Color.Transparent,Dock=DockStyle.Fill,Margin=Padding.Empty};
     readonly Espectro spectrum;
+    readonly ToolTip graphHint=new();
+    // Avisa quem guarda as preferências quando o clique troca barras por onda.
+    internal Action<int>? GraphChanged;
+    internal void SetGraph(int style){spectrum.Estilo=Math.Clamp(style,0,2);header.Invalidate();}
     string? soundDevice;
     bool soundMuted;
     float activity;
@@ -262,7 +266,7 @@ internal sealed class SoundPanel : Form {
             }else if(clickedOutside || pointerEntered && ++outsideTicks>=20)Close();
         };
         Shown+=(_,_)=>pointerTimer.Start();
-        FormClosed+=(_,_)=>{pointerTimer.Dispose();spectrum.Dispose();mixer.Dispose();};
+        FormClosed+=(_,_)=>{pointerTimer.Dispose();spectrum.Dispose();mixer.Dispose();graphHint.Dispose();};
         Deactivate+=(_,_)=>Close();
         KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;Close();}};
         StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;
@@ -287,9 +291,17 @@ internal sealed class SoundPanel : Form {
             TextRenderer.DrawText(e.Graphics,"Volume",title,new Rectangle((int)(3*k),0,(int)(140*k),header.Height),ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
             e.Graphics.ScaleTransform(k,k);
             // Com som, a onda fica ao fundo e as barras vão na frente.
-            if(relief==null)MenuArt.Ribbon(e.Graphics,145,28,header.Width/k-150,1-.65f*activity);
-            spectrum.Draw(e.Graphics,145,28,header.Width/k-150,relief?.Accent);
+            if(relief==null&&spectrum.Estilo!=2)MenuArt.Ribbon(e.Graphics,145,28,header.Width/k-150,1-.65f*activity);
+            spectrum.Draw(e.Graphics,145,28,header.Width/k-150,relief?.Accent,ForeColor);
         };
+        // Clique no gráfico (à direita do título) troca o estilo.
+        bool OnGraph(int x)=>x>=(int)(140*header.DeviceDpi/96f);
+        header.MouseMove+=(_,e)=>header.Cursor=OnGraph(e.X)?Cursors.Hand:Cursors.Default;
+        header.MouseClick+=(_,e)=>{
+            if(e.Button!=MouseButtons.Left||!OnGraph(e.X))return;
+            SetGraph((spectrum.Estilo+1)%3);GraphChanged?.Invoke(spectrum.Estilo);
+        };
+        graphHint.SetToolTip(header,"Clique no gráfico: barras, onda ou espectro");
         layout.Controls.Add(header,0,0);
         // Botão giratório: gira com a roda, arrastando em volta ou pelas setas.
         var volume=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty,BackColor=Color.Transparent};
