@@ -1,10 +1,15 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 
 internal sealed record Shortcut(string Name,string File,string? Group=null);
 
 internal sealed class Settings {
+    public bool IconeCpu {get;set;}
+    public bool IconeGpu {get;set;}
+    public bool BrilhoIconeCpu {get;set;}=true;
+    public bool BrilhoIconeGpu {get;set;}=true;
+    public bool BrilhoIconeJogos {get;set;}
     public Place? Cidade {get;set;}
     public double Reflexo {get;set;}=100;
     public int VidroJogos {get;set;}=-1;
@@ -16,8 +21,18 @@ internal sealed class Settings {
     public bool GraficosAoPassar {get;set;}=true;
     public bool FixarNaAreaDeTrabalho {get;set;}
     public bool LuzDaCapa {get;set;}=true;
+    public bool NavegadorNoCard {get;set;}=true;
+    public bool ProtecaoOled {get;set;}
+    public int VidroMusica {get;set;}=2;
+    public double TransparenciaMusica {get;set;}=20;
+    public bool AlertaTemperatura {get;set;}
+    public bool AvisoTemperatura {get;set;}
+    public int LimiteCpu {get;set;}=90;
+    public int LimiteGpu {get;set;}=85;
     public bool Cristal {get;set;}
     public bool ModoVidro {get;set;}
+    // Tema em relevo, opcional: 0 = visual atual, 1 = claro, 2 = escuro, 3 = grafite verde, 4 = grafite amarelo, 5 = grafite vermelho, 6 = relevo cinza (7 vale o mesmo), 8 = grafite azul, 9 = grafite roxo, 10 = relevo areia, 11 = vermelho, 12 = branco e azul, 13 = azul e branco, 14 = água.
+    public int Relevo {get;set;}
     public double Opacidade {get;set;}=.78;
     public double Sombra {get;set;}=.23;
     public double SombraHorizontal {get;set;}
@@ -45,12 +60,6 @@ internal sealed class Settings {
         var order=Ordem.Where(Defaults.Contains).Distinct().ToList();
         if(!order.Contains("Jogos"))order.Insert(0,"Jogos");
         Ordem=order.Union(Defaults).ToList();
-        // Até a 1.1 havia um grupo à parte: os atalhos dele passam a aparecer junto dos jogos.
-        foreach(var old in Atalhos.Where(s=>s.Group=="ModoJogo").ToArray()){
-            int at=Atalhos.IndexOf(old);
-            if(Atalhos.Any(s=>s.Group!="ModoJogo"&&string.Equals(s.File,old.File,StringComparison.OrdinalIgnoreCase)))Atalhos.RemoveAt(at);
-            else Atalhos[at]=old with {Group=null};
-        }
         foreach(var id in Defaults)Visiveis.TryAdd(id,id!="Clima");
         Overrides??=[];
         int initial=ModoVidro?(Cristal?2:1):0;
@@ -58,6 +67,9 @@ internal sealed class Settings {
         if(VidroSom is <0 or >2)VidroSom=initial;
         TransparenciaJogos=Math.Clamp(TransparenciaJogos,0,80);
         TransparenciaSom=Math.Clamp(TransparenciaSom,0,80);
+        if(VidroMusica is <0 or >2)VidroMusica=2;
+        if(Relevo is <0 or >14)Relevo=0;
+        TransparenciaMusica=Math.Clamp(TransparenciaMusica,0,80);
         Opacidade=Math.Clamp(Opacidade,.05,1);
         Sombra=Math.Clamp(Sombra,0,1);
         Distancia=Math.Clamp(Distancia,-20,20);
@@ -65,6 +77,8 @@ internal sealed class Settings {
         Alcance=Math.Clamp(Alcance,0,30);
         Tamanho=Math.Clamp(Tamanho,.65,1.45);
         Espaco=Math.Clamp(Espaco,0,32);
+        LimiteCpu=Math.Clamp(LimiteCpu,60,100);
+        LimiteGpu=Math.Clamp(LimiteGpu,60,100);
     }
 }
 

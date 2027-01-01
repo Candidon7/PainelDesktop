@@ -4,35 +4,100 @@ internal sealed partial class DesktopBar {
     GamesMenu? games;
     long closedGames;
     void DrawGamesButton(Graphics g,RectangleF box,Color ink){
-        var pale=ink.GetBrightness()<.4f?Color.FromArgb(27,67,100):DesktopBar.pale;
-        if(hovered=="Jogos"||games!=null)Fill(g,box,21,Color.FromArgb(35,pale));
+        bool light=ink.GetBrightness()<.4f;
+        var relief=Relief.Of(current);
+        var pale=relief!=null?relief.Accent:light?Color.FromArgb(27,67,100):DesktopBar.pale;
+        // No relevo quem afunda o botão é o desenho da barra.
+        if(relief==null&&(hovered=="Jogos"||games!=null))Fill(g,box,21,Color.FromArgb(35,pale));
         var state=g.Save();
         g.TranslateTransform(box.X,box.Y+(pressed=="Jogos"?1:0));
         using var pen=new Pen(pale,1.6f){LineJoin=LineJoin.Round,StartCap=LineCap.Round,EndCap=LineCap.Round};
-        using var pad=new GraphicsPath();
-        pad.AddBezier(15,26,16,13,18,14,26,15);
-        pad.AddBezier(26,15,34,14,36,13,37,26);
-        pad.AddBezier(37,26,37,32,32,27,31,25);
-        pad.AddLine(31,25,21,25);
-        pad.AddBezier(21,25,20,27,15,32,15,26);
-        g.DrawPath(pen,pad);
-        g.DrawLine(pen,19,20,23,20);g.DrawLine(pen,21,18,21,22);
-        g.DrawEllipse(pen,29,21,1,1);g.DrawEllipse(pen,32,18,1,1);
+        gamesBox=box;
+        hardwareIcons.Draw(g,new(11,0,34,42),pale,HardwareIcon.Kind.Controller,light,current.BrilhoIconeJogos);
         DrawText(g,"Jogos",bold,ink,new(42,0,45,42));
         int d=games==null?2:-2;
         g.DrawLines(pen,new PointF[]{new(87,21-d),new(91,21+d),new(95,21-d)});
         g.Restore(state);
         hits.Add(new(box,"Jogos",()=>OpenGames(box),true));
     }
+    Rectangle GamesAnchor(RectangleF box)=>RectangleToScreen(Rectangle.Ceiling(new RectangleF(box.X*ratio,box.Y*ratio,box.Width*ratio,box.Height*ratio)));
+    // O menu parado é sempre igual: o quadro fica guardado e abrir é só copiá-lo.
+    Bitmap? gamesFrame;
+    string gamesFrameKey="";
+    RectangleF gamesBox;
     void OpenGames(RectangleF box){
         if(games!=null){games.Close();return;}
-        if(Environment.TickCount64-closedGames<180)return;
-        var anchor=RectangleToScreen(Rectangle.Ceiling(new RectangleF(box.X*ratio,box.Y*ratio,box.Width*ratio,box.Height*ratio)));
+        if(Environment.TickCount64-closedGames<180){Render();return;}
+        var anchor=GamesAnchor(box);
         games=new GamesMenu(this,anchor);
         games.FormClosed+=(_,_)=>{games=null;closedGames=Environment.TickCount64;if(!Disposing){Render();ReleaseFocus();}};
-        MenuSpring.Play(games,anchor);games.Show();games.Activate();Render();
+        MenuSpring.Play(games,anchor);games.Show();games.Activate();games.Update();Render();
+    }
+    // Ícones e sombras ficam prontos logo depois de o painel abrir, um por vez para a barra não engasgar:
+    // em máquina modesta o primeiro clique em Jogos esperava tudo isso.
+    System.Windows.Forms.Timer? warm;
+    void WarmGames(){
+        warm?.Dispose();warm=null;
+        if(!current.Visiveis["Jogos"])return;
+        var files=new Queue<string>(current.Atalhos.Where(x=>x.Group!="ModoJogo").Select(x=>x.File).Where(x=>!icons.ContainsKey(x)));
+        warm=new(){Interval=1500};
+        warm.Tick+=(_,_)=>{
+            if(IsDisposed){warm!.Stop();return;}
+            warm!.Interval=60;
+            if(files.Count>0){LoadIcon(files.Dequeue());return;}
+            warm.Stop();
+            if(games!=null||gamesBox.IsEmpty)return;
+            using var menu=new GamesMenu(this,GamesAnchor(gamesBox));
+            menu.Rehearse();
+        };
+        warm.Start();
     }
     sealed class GamesMenu:Form {
+        // Os botões iguais têm a sombra desenhada uma vez, e cada ícone é reduzido uma vez.
+        readonly Dictionary<SizeF,Bitmap> raised=new();
+        readonly Dictionary<(Bitmap,int),Bitmap> sized=new();
+        void RaisedTile(Graphics g,Relief relief,RectangleF r){
+            const float edge=10;
+            if(!raised.TryGetValue(r.Size,out var image)){
+                image=new Bitmap((int)Math.Ceiling((r.Width+2*edge)*scale),(int)Math.Ceiling((r.Height+2*edge)*scale),System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using var copy=Graphics.FromImage(image);
+                copy.ScaleTransform(scale,scale);copy.SmoothingMode=SmoothingMode.AntiAlias;copy.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                relief.Raised(copy,new RectangleF(edge,edge,r.Width,r.Height),16,2);
+                raised[r.Size]=image;
+            }
+            var saved=g.Save();
+            g.ResetTransform();g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;
+            g.DrawImage(image,new Rectangle((int)Math.Round((r.X-edge)*scale),(int)Math.Round((r.Y-edge)*scale),image.Width,image.Height),0,0,image.Width,image.Height,GraphicsUnit.Pixel);
+            g.Restore(saved);
+        }
+        Bitmap Sized(Bitmap icon,int pixels){
+            if(sized.TryGetValue((icon,pixels),out var image))return image;
+            image=new Bitmap(pixels,pixels,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var g=Graphics.FromImage(image)){
+                g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.Half;
+                g.DrawImage(icon,new Rectangle(0,0,pixels,pixels),0,0,icon.Width,icon.Height,GraphicsUnit.Pixel);
+            }
+            return sized[(icon,pixels)]=image;
+        }
+        // Desenha uma vez fora da tela: sombras, fontes e o próprio código ficam prontos.
+        internal void Rehearse(){
+            using var shot=new Bitmap(Width,Height);
+            DrawToBitmap(shot,new Rectangle(Point.Empty,Size));
+        }
+        // Área de um botão, com a sobra da sombra: ao passar o mouse só ela é redesenhada.
+        Rectangle Area(int i){
+            var r=i<=-2?Tab(-2-i):i>=0&&i<=items.Length?Tile(i):RectangleF.Empty;
+            if(r.IsEmpty)return Rectangle.Empty;
+            r.Inflate(10,10);
+            return Rectangle.FromLTRB((int)Math.Floor(r.Left*scale),(int)Math.Floor(r.Top*scale),(int)Math.Ceiling(r.Right*scale),(int)Math.Ceiling(r.Bottom*scale));
+        }
+        void Redraw(int i){var area=Area(i);if(!area.IsEmpty)Invalidate(area);}
+        Rectangle Ghost(Point at){int half=(int)Math.Ceiling(36*scale);return new(at.X-half,at.Y-half,2*half,2*half);}
+        static void Faded(Graphics g,Image image,Rectangle target,float alpha){
+            using var attributes=new System.Drawing.Imaging.ImageAttributes();
+            attributes.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix33=alpha});
+            g.DrawImage(image,target,0,0,image.Width,image.Height,GraphicsUnit.Pixel,attributes);
+        }
         readonly DesktopBar bar;
         Shortcut[] items;
         int count;
@@ -44,6 +109,7 @@ internal sealed partial class DesktopBar {
         int filter;
         Point start;
         bool dragging;
+        Point pointer;
         readonly System.Windows.Forms.Timer ease=new(){Interval=16};
         float lift;
         long hoverAt;
@@ -68,7 +134,7 @@ internal sealed partial class DesktopBar {
             var item=next.Atalhos[a];next.Atalhos.RemoveAt(a);next.Atalhos.Insert(b,item);
             try{Store.Save(next);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){MessageBox.Show(ex.Message);return;}
             bar.saved=next;bar.current=next.Clone();
-            Array.Copy(next.Atalhos.ToArray(),all,count);
+            Array.Copy(next.Atalhos.Where(x=>x.Group!="ModoJogo").ToArray(),all,count);
             Filter(0);
         }
         readonly float scale,height;
@@ -78,7 +144,7 @@ internal sealed partial class DesktopBar {
             Text="Biblioteca de jogos";
             bar=owner;
             var cfg=bar.current;
-            all=items=cfg.Atalhos.ToArray();
+            all=items=cfg.Atalhos.Where(x=>x.Group!="ModoJogo").ToArray();
             count=items.Length;
             FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
             DoubleBuffered=true;AutoScaleMode=AutoScaleMode.None;
@@ -92,12 +158,14 @@ internal sealed partial class DesktopBar {
             Location=new Point(Math.Clamp(anchor.Left,area.Left,area.Right-Width),anchor.Bottom+8+Height<=area.Bottom?anchor.Bottom+8:anchor.Top-8-Height);
             using var path=Rounded(new(0,0,Width,Height),20*scale);
             Region=new Region(path);
-            var surface=MenuSurface.Create(Bounds,SafeColor(cfg.Fundo,BackColor),cfg.VidroJogos,cfg.TransparenciaJogos);
+            var relief=Relief.Of(cfg);
+            var surface=relief!=null?MenuSurface.Create(Bounds,relief.Base,0,0)
+                :MenuSurface.Create(Bounds,SafeColor(cfg.Fundo,BackColor),cfg.VidroJogos,cfg.TransparenciaJogos);
             BackgroundImage=surface;BackgroundImageLayout=ImageLayout.None;
             Disposed+=(_,_)=>surface.Dispose();
             int Px(float x)=>(int)Math.Round(x*scale);
             search.Font=new Font("Segoe UI",14*scale,GraphicsUnit.Pixel);
-            search.BackColor=Color.FromArgb(28,45,65);search.ForeColor=Color.White;
+            search.BackColor=relief?.Sunken??Color.FromArgb(28,45,65);search.ForeColor=relief?.Ink??Color.White;
             search.Width=Px(W-65);search.Location=new(Px(47),Px(87)-search.PreferredHeight/2);
             search.MouseDown+=(_,_)=>navigating=false;
             search.TextChanged+=(_,_)=>{navigating=false;dragging=false;Filter(filter);if(count>0&&search.TextLength>0)Highlight(0);};
@@ -110,16 +178,19 @@ internal sealed partial class DesktopBar {
                 float t=Math.Clamp((Environment.TickCount64-opening)/145f,0,1);
                 Opacity=1-.22*Math.Pow(1-t,3);
                 lift=Math.Clamp((Environment.TickCount64-hoverAt)/145f,0,1);
-                if(hot>=0&&hot<count)Invalidate();
+                if(hot>=0&&hot<count)Redraw(hot);
                 if(t==1&&lift==1)ease.Stop();
             };
             if(animate)ease.Start();
-            Disposed+=(_,_)=>ease.Dispose();
+            Disposed+=(_,_)=>{ease.Dispose();foreach(var image in raised.Values)image.Dispose();foreach(var image in sized.Values)image.Dispose();};
             Deactivate+=(_,_)=>Close();
             MouseLeave+=(_,_)=>Highlight(-1);
             MouseMove+=(_,e)=>{
-                if(search.TextLength==0&&filter==0&&down>=0&&down<count&&Math.Abs(start.X-e.X)+Math.Abs(start.Y-e.Y)>8*scale)dragging=true;
-                Highlight(Index(e.Location));if(dragging)Cursor=Cursors.SizeAll;
+                var before=pointer;pointer=e.Location;
+                if(!dragging&&search.TextLength==0&&filter==0&&down>=0&&down<count&&Math.Abs(start.X-e.X)+Math.Abs(start.Y-e.Y)>8*scale){dragging=true;Redraw(down);}
+                Highlight(Index(e.Location));
+                // Arrastando: só o lugar de onde a silhueta saiu e o lugar para onde foi são redesenhados.
+                if(dragging){Cursor=Cursors.SizeAll;Invalidate(Ghost(before));Invalidate(Ghost(pointer));}
             };
             MouseDown+=(_,e)=>{
                 int i=Index(e.Location);
@@ -144,7 +215,7 @@ internal sealed partial class DesktopBar {
             if(i>=0&&i<count&&SystemInformation.IsMenuAnimationEnabled){
                 hoverAt=Environment.TickCount64;lift=0;ease.Start();
             }else lift=1;
-            hot=i;Cursor=i==-1?Cursors.Default:Cursors.Hand;Invalidate();
+            int old=hot;hot=i;Cursor=i==-1?Cursors.Default:Cursors.Hand;Redraw(old);Redraw(i);
         }
         void Choose(int i){
             if(i==items.Length){
@@ -175,7 +246,7 @@ internal sealed partial class DesktopBar {
             int limit=search.TextLength==0?items.Length:count-1;
             if(limit<0)return true;
             int i=hot<0?0:Math.Clamp(hot+step,0,limit);
-            if(i<count)first=Math.Clamp(first,i/2-rows+1,i/2);
+            int before=first;if(i<count)first=Math.Clamp(first,i/2-rows+1,i/2);if(first!=before)Invalidate();
             Highlight(i);return true;
         }
         RectangleF Tile(int i){
@@ -201,28 +272,52 @@ internal sealed partial class DesktopBar {
             return best;
         }
         protected override void OnPaint(PaintEventArgs e){
-            var g=e.Graphics;g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
+            // No relevo o fundo é liso: parado, o menu vem pronto. Com mouse, busca ou rolagem, é desenhado na hora.
+            if(Relief.Of(bar.current)==null||hot!=-1||down!=-1||filter!=0||first!=0||search.TextLength>0){DrawMenu(e.Graphics,e.ClipRectangle);return;}
+            string key=$"{Width}x{Height}|{string.Join("|",items.Select(x=>x.File+x.Name+history.Stars.Contains(x.File)))}";
+            if(bar.gamesFrame==null||bar.gamesFrameKey!=key){
+                bar.gamesFrame?.Dispose();
+                bar.gamesFrame=new Bitmap(Width,Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                bar.gamesFrameKey=key;
+                using var copy=Graphics.FromImage(bar.gamesFrame);
+                if(BackgroundImage!=null)copy.DrawImage(BackgroundImage,new Rectangle(0,0,Width,Height),0,0,Width,Height,GraphicsUnit.Pixel);
+                DrawMenu(copy,new Rectangle(0,0,Width,Height));
+            }
+            var saved=e.Graphics.Save();
+            e.Graphics.ResetTransform();e.Graphics.CompositingMode=CompositingMode.SourceCopy;
+            e.Graphics.InterpolationMode=InterpolationMode.NearestNeighbor;e.Graphics.PixelOffsetMode=PixelOffsetMode.Half;
+            e.Graphics.DrawImage(bar.gamesFrame,new Rectangle(0,0,Width,Height),0,0,Width,Height,GraphicsUnit.Pixel);
+            e.Graphics.Restore(saved);
+        }
+        void DrawMenu(Graphics g,Rectangle clip){
+            g.ScaleTransform(scale,scale);g.SmoothingMode=SmoothingMode.AntiAlias;
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using var gameTitle=new Font("Segoe UI Semibold",14,FontStyle.Regular,GraphicsUnit.Pixel);
             using var series=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel);
             var cfg=bar.current;
             RectangleF bounds=new(.5f,.5f,W-1,height-1);
-            Stroke(g,bounds,20,Color.FromArgb(cfg.VidroJogos switch{2=>166,1=>95,_=>45},Color.White));
-            Color ink=Legible(SafeColor(cfg.Fundo,BackColor),SafeColor(cfg.Texto,Color.White));
+            var relief=Relief.Of(cfg);
+            if(relief==null)Stroke(g,bounds,20,Color.FromArgb(cfg.VidroJogos switch{2=>166,1=>95,_=>45},Color.White));
+            Color ink=relief?.Ink??Legible(SafeColor(cfg.Fundo,BackColor),SafeColor(cfg.Texto,Color.White));
             bool light=ink.GetBrightness()<.4f;
-            var pale=light?Color.FromArgb(27,67,100):DesktopBar.pale;
+            var pale=relief?.Muted??(light?Color.FromArgb(27,67,100):DesktopBar.pale);
             using var title=new Font("Segoe UI",23,FontStyle.Bold,GraphicsUnit.Pixel);
+            if(clip.Top<112*scale){
             DrawText(g,"Bora jogar?",title,ink,new(21,6,190,42));
             DrawText(g,search.TextLength>0?$"{count} resultado(s)":filter==0?$"{count} jogos  ·  Arraste para ordenar":filter==1?$"{count} favoritos":$"{count} recentes",bar.small,pale,new(23,42,174,24));
+            // No relevo as abas ficam num sulco e a escolhida salta.
+            relief?.Inset(g,RectangleF.FromLTRB(Tab(0).Left-3,Tab(0).Top-2,Tab(2).Right+3,Tab(0).Bottom+2),18);
             for(int t=0;t<3;t++){
                 var tab=Tab(t);
-                if(filter==t||hot==-2-t)Fill(g,tab,16,Color.FromArgb(filter==t?64:28,pale));
-                DrawText(g,tabs[t],bar.bold,filter==t?ink:pale,tab,true);
+                if(relief!=null){if(hot==-2-t)relief.Inset(g,tab,16,1.8f);else if(filter==t)relief.Raised(g,tab,16,2);}
+                else if(filter==t||hot==-2-t)Fill(g,tab,16,Color.FromArgb(filter==t?64:28,pale));
+                DrawText(g,tabs[t],bar.bold,filter==t||relief!=null&&hot==-2-t?ink:pale,tab,true);
             }
-            Fill(g,new(18,69,W-36,36),12,search.BackColor);
-            using(var pen=new Pen(Color.FromArgb(159,209,248),1.6f)){
+            if(relief!=null)relief.Inset(g,new(18,69,W-36,36),18);else Fill(g,new(18,69,W-36,36),12,search.BackColor);
+            using(var pen=new Pen(relief?.Muted??Color.FromArgb(159,209,248),1.6f)){
                 g.DrawEllipse(pen,28,80,10,10);g.DrawLine(pen,37,89,41,93);
+            }
             }
             if(count==0)DrawText(g,search.TextLength>0?"Nenhum jogo encontrado. Esc limpa a busca.":filter==1?"Clique com o botão direito em um jogo para favoritar.":filter==2?"Os jogos abertos aqui aparecerão nesta lista.":"Adicione seus jogos em Personalizar → Atalhos",bar.body,ink,new(20,111,W-40,48),true);
             int total=(count+1)/2;
@@ -232,15 +327,21 @@ internal sealed partial class DesktopBar {
                 Fill(g,new(22+(W-44f)*first/total,y,(W-44f)*rows/total,3),1.5f,pale);
             }
             for(int i=0;i<=items.Length;i++){
-                var r=Tile(i);if(r.IsEmpty)continue;
+                var r=Tile(i);if(r.IsEmpty||!Area(i).IntersectsWith(clip))continue;
                 if(i==down)r.Inflate(-2,-2);
-                if(i>=count)Fill(g,r,17,Color.FromArgb(i==hot?65:29,pale));
+                // Relevo: cada jogo é um botão saltado; com o mouse em cima ou clicado, afunda.
+                bool sunk=relief!=null&&(i==hot||i==down);
+                if(relief!=null){
+                    if(sunk)relief.Inset(g,r,16,i==down?4.5f:3.8f);else RaisedTile(g,relief,r);
+                }else if(i>=count)Fill(g,r,17,Color.FromArgb(i==hot?65:29,pale));
                 if(i==items.Length){DrawText(g,"Personalizar",bar.bold,pale,r,true);continue;}
                 var item=items[i];
-                float size=(i==hot?59-6*MathF.Pow(1-lift,3):53)-(i==down?5:0);
+                // Afundado, o ícone recua junto; nos outros estilos ele cresce ao passar.
+                float size=(relief!=null?(sunk?50:53):i==hot?59-6*MathF.Pow(1-lift,3):53)-(i==down?3:0);
                 var icon=bar.LoadIcon(item.File);
+                // O degradê de sempre; no relevo ele vem na cor do tema, por cima do botão afundado.
                 if(i<count && i==hot){
-                    using var glow=new LinearGradientBrush(r,Color.FromArgb((int)(28+54*lift),Tint(icon)),Color.FromArgb(6,pale),0f);
+                    using var glow=new LinearGradientBrush(r,Color.FromArgb((int)(28+54*lift),relief?.Accent??Tint(icon)),Color.FromArgb(6,relief?.Accent??pale),0f);
                     using var path=Rounded(r,16);
                     g.FillPath(glow,path);
                 }
@@ -251,14 +352,16 @@ internal sealed partial class DesktopBar {
                     int pixels=(int)Math.Round(size*scale);
                     int x=(int)Math.Round((r.X+33)*scale-pixels/2f);
                     int y=(int)Math.Round((r.Y+r.Height/2)*scale-pixels/2f);
-                    g.DrawImage(icon,new Rectangle(x,y,pixels,pixels),0,0,icon.Width,icon.Height,GraphicsUnit.Pixel);
+                    // O lugar de origem fica apagado enquanto o jogo é arrastado.
+                    if(dragging&&i==down)Faded(g,Sized(icon,pixels),new Rectangle(x,y,pixels,pixels),.3f);
+                    else g.DrawImage(Sized(icon,pixels),new Rectangle(x,y,pixels,pixels),0,0,pixels,pixels,GraphicsUnit.Pixel);
                     g.Restore(saved);
                 }
                 if(i<count&&(history.Stars.Contains(item.File)||hot==i)){
                     var badge=new RectangleF(r.X+43,r.Y+35,20,20);
                     Fill(g,badge,10,Color.FromArgb(241,14,27,45));
                     if(history.Stars.Contains(item.File))DrawText(g,"★",bar.bold,Color.Gold,badge,true);
-                    else {using var brush=new SolidBrush(green);g.FillPolygon(brush,new PointF[]{new(badge.X+7,badge.Y+5),new(badge.X+15,badge.Y+10),new(badge.X+7,badge.Y+15)});}
+                    else {using var brush=new SolidBrush(relief?.Accent??green);g.FillPolygon(brush,new PointF[]{new(badge.X+7,badge.Y+5),new(badge.X+15,badge.Y+10),new(badge.X+7,badge.Y+15)});}
                 }
                 string name=item.Name;
                 var parts=name.Split(": ",2);
@@ -267,6 +370,15 @@ internal sealed partial class DesktopBar {
                     DrawText(g,parts[0],series,pale,new(label.X,r.Y+9,label.Width,20));
                     DrawText(g,parts[1],gameTitle,ink,new(label.X,r.Y+26,label.Width,23));
                 }else DrawText(g,name,gameTitle,ink,label);
+            }
+            // Uma silhueta do jogo caminha com o mouse para mostrar que ele está sendo movido.
+            if(dragging&&down>=0&&down<count){
+                var at=new RectangleF(pointer.X/scale-30,pointer.Y/scale-30,60,60);
+                var tint=relief?.Accent??pale;
+                Fill(g,at,16,Color.FromArgb(52,tint));
+                Stroke(g,at,16,Color.FromArgb(190,tint));
+                var moving=bar.LoadIcon(items[down].File);
+                if(moving!=null)Faded(g,moving,Rectangle.Round(RectangleF.Inflate(at,-6,-6)),.66f);
             }
         }
     }

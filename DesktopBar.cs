@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -9,12 +9,13 @@ internal sealed partial class DesktopBar : Form {
     record Card(string Key,float Width,Shortcut[] Items,Reading? Reading);
     readonly EventWaitHandle configureEvent;
     readonly Sampler sampler=new();
+    readonly HardwareIcon hardwareIcons=new();
     readonly Spotify spotify=new();
     readonly SystemAudio audio=new();
     VolumeWheel soundWheel;
     SoundPanel? soundPanel;
     SoundState sound=new(0,false,null);
-    readonly Timer samples=new(){Interval=1000}, motion=new(){Interval=110}, pointerWatch=new(){Interval=80}, shortcutMotion=new(){Interval=16};
+    readonly Timer samples=new(){Interval=1000}, motion=new(){Interval=110}, pointerWatch=new(){Interval=80}, shortcutMotion=new(){Interval=15};
     readonly Dictionary<string,float> shortcutLift=[];
     string activeShortcut="";
     long lastShortcutFrame;
@@ -45,6 +46,8 @@ internal sealed partial class DesktopBar : Form {
     readonly Queue<string> mediaCommands=new();
     bool reading,mediaBusy,cover,initialPosition=true;
     string hovered="",pressed="";
+    readonly List<RectangleF> blocks=new();
+    int hotBlock=-1;
     long hoverStart,coverStart,coverExit;
     readonly float[] peaks=new float[8];
     float ratio=1;
@@ -81,23 +84,26 @@ internal sealed partial class DesktopBar : Form {
             if(e.Button!=MouseButtons.Left)return;
             var target=At(e.Location);
             var activates=target?.Hint==pressed;
-            pressed="";Capture=false;Render();
+            pressed="";Capture=false;
+            // Jogos: o menu aparece primeiro e quem redesenha a barra é OpenGames, em seguida.
+            if(!(activates&&target?.Hint=="Jogos"))Render();
             var openGames=games;
             if(activates)target?.Action?.Invoke();
             // Clique em outra parte da barra: a biblioteca de jogos fecha depois de o clique valer.
             if(openGames!=null&&games==openGames)openGames.Close();
         };
-        Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();PinToDesktop();_=Sample();};
+        Shown+=(_,_)=>{Render();samples.Start();pointerWatch.Start();PinToDesktop();_=Sample();WarmGames();WatchOtherScreen();};
         pointerWatch.Tick+=(_,_)=>{
+            OledTick();
             var point=Cursor.Position;
             if(WindowFromPoint(point)==Handle)MovePointer(PointToClient(point));
-            else if((hovered.Length!=0||cover)&&!Capture)MovePointer(new Point(-1,-1));
+            else if((hovered.Length!=0||cover||hotBlock>=0)&&!Capture)MovePointer(new Point(-1,-1));
         };
         samples.Tick+=(_,_)=>{WeatherTick();if(configureEvent.WaitOne(0))Configure();if(current.Visiveis["Som"])sound=audio.Read();_=Sample();};
         shortcutMotion.Tick+=(_,_)=>AnimateShortcuts();
         motion.Tick+=(_,_)=>{
             if(IsDisposed)return;
-            if(hoverStart!=0&&!cover&&spotify.State.Ready&&Stopwatch.GetElapsedTime(hoverStart).TotalMilliseconds>=200)
+            if(hoverStart!=0&&!cover&&(spotify.State.Ready||spotify.Dual||spotify.HasMusicApp)&&Stopwatch.GetElapsedTime(hoverStart).TotalMilliseconds>=200)
             {
                 ShowAlbum();
             }
@@ -146,8 +152,8 @@ internal sealed partial class DesktopBar : Form {
         soundPanel?.Close();
         var paths=current.Atalhos.Select(s=>s.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach(var path in icons.Keys.Where(p=>!paths.Contains(p)).ToArray()){icons[path]?.Dispose();icons.Remove(path);}
-        if(!current.Visiveis["Spotify"]){cover=false;hoverStart=coverExit=0;}
-        UpdateMotion();Render();
+        if(!current.Visiveis["Spotify"]){if(cover)LowerAfterCard();cover=false;hoverStart=coverExit=0;}
+        processCard?.Close();processCard=null;gamesFrame?.Dispose();gamesFrame=null;UpdateMotion();Render();if(IsHandleCreated)WarmGames();
     }
     async Task Sample(){
         if(reading||IsDisposed)return;
@@ -155,7 +161,7 @@ internal sealed partial class DesktopBar : Form {
         try{
             var visible=current.Visiveis;
             var result=await Task.Run(()=>sampler.Read(visible));
-            if(!IsDisposed){values=result;if(current.GraficosAoPassar)RememberUsage();else foreach(var q in usageHistory.Values)q.Clear();Render();}
+            if(!IsDisposed){values=result;CheckTemperatures();if(current.GraficosAoPassar)RememberUsage();else foreach(var q in usageHistory.Values)q.Clear();Render();processCard?.Invalidate();}
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Net.NetworkInformation.NetworkInformationException){}
         finally{reading=false;}
         if(!IsDisposed && current.Visiveis["Spotify"] && DateTime.UtcNow>=nextMedia && !mediaBusy)await RefreshMedia();
@@ -168,8 +174,10 @@ internal sealed partial class DesktopBar : Form {
         try{
             while(!IsDisposed && mediaCommands.TryDequeue(out var command)){
                 if(command!="Reproduzir ou pausar"){
+                    bool video=spotify.Browser,next=command=="Próxima";
+                    if(video&&!spotify.CanSkip(next)){await SeekTrack(next?10:-10);continue;}
                     if(!await spotify.Command(command) && !IsDisposed)
-                        tips.Show("O Spotify não confirmou a troca de faixa.",this,PointToClient(Cursor.Position),1800);
+                        tips.Show(video?"Este vídeo não tem anterior ou próximo.":"O "+spotify.Service+" não confirmou a troca de faixa.",this,PointToClient(Cursor.Position),1800);
                     nextMedia=DateTime.MinValue;
                     continue;
                 }
@@ -177,6 +185,7 @@ internal sealed partial class DesktopBar : Form {
                 bool play=!spotify.State.Playing;
                 startingPlayback=play;
                 if(!spotify.State.Ready)Render();
+                bool web=spotify.Browser;
                 bool sent=await spotify.Command(command,play);
                 if(IsDisposed)return;
                 async Task<bool> Confirm(int attempts){
@@ -187,6 +196,10 @@ internal sealed partial class DesktopBar : Form {
                     return !IsDisposed && spotify.ConfirmPlayback(play);
                 }
                 if(!await Confirm(sent?11:2) && !IsDisposed){
+                    // Com o navegador no card, uma falha nunca abre nem toca o Spotify.
+                    if(web){tips.Show(StuckVideo,this,PointToClient(Cursor.Position)+new Size(0,22),6000);startingPlayback=false;nextMedia=DateTime.MinValue;continue;}
+                    // O segundo caminho, pelo programa de linha de comando, só existe no Spotify.
+                    if(spotify.Service!="Spotify"){tips.Show("O "+spotify.Service+" não confirmou o comando.",this,PointToClient(Cursor.Position)+new Size(0,22),3000);startingPlayback=false;nextMedia=DateTime.MinValue;continue;}
                     await SpotifyLibrary.Transport(play);
                     if(IsDisposed)return;
                     nextMedia=DateTime.MinValue;
@@ -214,7 +227,11 @@ internal sealed partial class DesktopBar : Form {
         var previousCover=spotify.Cover;
         nextMedia=DateTime.UtcNow.AddSeconds(spotify.HasSession && spotify.Cover!=null ? 5 : 2);
         try{
+            var otherBefore=spotify.Other;
+            spotify.AllowBrowser=current.NavegadorNoCard;
             await spotify.Refresh();
+            audio.Player=spotify.Player;
+            if(!IsDisposed&&otherBefore!=spotify.Other)Render();
             if(!IsDisposed && spotify.State.Playing)audio.FindSpotify();
         }catch(Exception ex) when(ex is NullReferenceException or COMException or InvalidOperationException or ArgumentException){
             LogMediaError(ex);
@@ -229,7 +246,7 @@ internal sealed partial class DesktopBar : Form {
     void UpdateMotion(){
         
         bool active=current.Visiveis["Spotify"] &&
-            (spotify.State.Playing || (hoverStart!=0&&!cover&&spotify.State.Ready));
+            (spotify.State.Playing || (hoverStart!=0&&!cover&&(spotify.State.Ready||spotify.Dual||spotify.HasMusicApp)));
         if(active&&!motion.Enabled)motion.Start();
         if(!active&&motion.Enabled)motion.Stop();
     }
@@ -264,16 +281,22 @@ internal sealed partial class DesktopBar : Form {
                 cover=false;
                 coverExit=0;
                 previewClosed=true;
+                LowerAfterCard();
             }
         }
-        if(!previewClosed && text==hovered && insideMedia==(hoverStart!=0))return;
+        // No relevo também redesenha quando o mouse muda de bloco, mesmo sem dica nova.
+        int under=Relief.Of(current)==null||ratio<=0?-1:blocks.FindIndex(b=>b.Contains(location.X/ratio,location.Y/ratio));
+        bool moved=under!=hotBlock;
+        hotBlock=under;
+        if(!previewClosed && !moved && text==hovered && insideMedia==(hoverStart!=0))return;
 
         tips.Hide(this);
         hovered=text;
+        HoverProcesses();
         if(!insideMedia)hoverStart=0;
         else if(hoverStart==0)hoverStart=Stopwatch.GetTimestamp();
 
-        if(hit!=null && text.Length>0 && text!="Spotify" && text!="CPU" && text!="GPU" && !hit.IsShortcut && (!hit.IsMedia || !cover)){
+        if(hit!=null && text.Length>0 && text!="Spotify" && text!="CPU" && text!="GPU" && text!="Memoria" && text!="Disco" && !hit.IsShortcut && (!hit.IsMedia || !cover)){
             var offset=new Point((int)(hit.Area.Left*ratio),(int)((hit.Area.Bottom+5)*ratio));
             tips.Show(text,this,offset,3000);
         }
@@ -316,7 +339,7 @@ internal sealed partial class DesktopBar : Form {
     }
     void ShowAlbum(){
         if(cover)return;
-        cover=true;coverExit=0;tips.Hide(this);
+        cover=true;coverExit=0;tips.Hide(this);RaiseForCard();
         coverStart=Stopwatch.GetTimestamp();
         if(SystemInformation.IsMenuAnimationEnabled&&!shortcutMotion.Enabled){
             lastShortcutFrame=coverStart;
@@ -326,7 +349,7 @@ internal sealed partial class DesktopBar : Form {
     }
     float CoverProgress(){
         if(!SystemInformation.IsMenuAnimationEnabled)return 1;
-        float t=Math.Clamp((float)Stopwatch.GetElapsedTime(coverStart).TotalMilliseconds/160,0,1);
+        float t=Math.Clamp((float)Stopwatch.GetElapsedTime(coverStart).TotalMilliseconds/220,0,1);
         return 1-MathF.Pow(1-t,3);
     }
     static GraphicsPath Rounded(RectangleF r,float radius){
@@ -368,20 +391,20 @@ internal sealed partial class DesktopBar : Form {
                 cards.Add(new(id,110,[],null));
             }else if(id=="Spotify"){
                 // Tamanho normal parado; tocando cresce para um valor fixo, igual em todas as músicas.
-                cards.Add(new(id,ExpandedPlayer?277:256,[],null));
+                cards.Add(new(id,291,[],null));
             }
-            else if(id=="Clima")cards.Add(new(id,171,[],null));
-            else if(id=="Som")cards.Add(new(id,98,[],null));
+            else if(id=="Clima")cards.Add(new(id,171,[],null));else if(id=="Som")cards.Add(new(id,98,[],null));
             else{
                 var data=values.GetValueOrDefault(id);
                 if(id=="Bateria" && data?.Devices is not {Length:>0})continue;
-                float width=id switch{"CPU"=>216,"GPU"=>220,"Memoria"=>142,"Disco"=>264,"Rede"=>205,
+                float width=id switch{"CPU"=>216,"GPU"=>207,"Memoria"=>142,"Disco"=>264,"Rede"=>205,
                     "Codex"=>142,"Bateria"=>12+76*data!.Devices!.Length,_=>140};
                 cards.Add(new(id,width,[],data));
             }
         }
         return cards;
     }
+    static bool IsReading(Card card)=>card.Items.Length==0&&card.Key is not ("Jogos" or "Spotify" or "Clima" or "Som");
     void Render(){
         if(IsDisposed||!IsHandleCreated)return;
         var list=Cards();
@@ -392,27 +415,45 @@ internal sealed partial class DesktopBar : Form {
         float total=(float)(list.Sum(c=>c.Width)+Math.Max(0,list.Count-1)*current.Espaco);
         ratio=Math.Min((float)current.Tamanho*dpi,area.Width/Math.Max(1,total+2*pad));
         if(ratio<=0)return;
-        float hoverHeight=cover?126:0;
+        float hoverHeight=cover?spotify.Dual?222:138:0;
         int width=Math.Max(1,(int)Math.Ceiling((total+2*pad)*ratio));
         int layerHeight=Math.Max(1,(int)Math.Ceiling((height+2*pad+hoverHeight)*ratio));
         var x=current.Posicao switch{"Esquerda"=>area.Left-18*ratio,"Direita"=>area.Right-width+18*ratio,_=>area.Left+(area.Width-width)/2f};
         x+=(float)current.Deslocamento*dpi;
         x=Math.Clamp(x,area.Left-24*ratio,Math.Max(area.Left-24*ratio,area.Right-width+24*ratio));
-        int top=area.Top+(int)Math.Round(current.Topo*dpi-pad*ratio);
+        int top=area.Top+(int)Math.Round(current.Topo*dpi-pad*ratio)+nudgeOffset;
+        var shift=OledShift;x+=shift.X*dpi;top+=(int)Math.Round(shift.Y*dpi);
         using(var g=layer.Begin(width,layerHeight)){    
             g.SmoothingMode=SmoothingMode.AntiAlias;
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.ScaleTransform(ratio,ratio);
-            hits.Clear();waveBox=RectangleF.Empty;marqueeArea=RectangleF.Empty;coverArea=previewCoverArea=previewRailArea=RectangleF.Empty;
+            hits.Clear();blocks.Clear();waveBox=RectangleF.Empty;marqueeArea=RectangleF.Empty;coverArea=previewCoverArea=previewRailArea=RectangleF.Empty;
             Color fill=SafeColor(current.Fundo,Color.FromArgb(26,42,63)), preferred=SafeColor(current.Texto,Color.WhiteSmoke);
             float leftEdge=pad;
+            var relief=Relief.Of(current);
+            if(relief!=null&&list.Count>0){
+                relief.Plate(g,new(pad-6,pad-6,total+12,height+12),(height+12)/2);
+                // Leituras vizinhas dividem um único sulco.
+                float x0=pad,start=-1,end=0;
+                foreach(var card in list.Append(null)){
+                    if(card!=null&&IsReading(card)){if(start<0)start=x0;end=x0+card.Width;}
+                    else if(start>=0){relief.Inset(g,new(start,pad,end-start,height),height/2);start=-1;}
+                    if(card!=null)x0+=card.Width+(float)current.Espaco;
+                }
+            }
             foreach(var card in list){
                 var box=new RectangleF(leftEdge,pad,card.Width,height);
                 var look=current.Overrides.GetValueOrDefault(card.Key);
-                var background=look==null?fill:SafeColor(look.Color,fill);
-                var ink=Legible(background,preferred);
-                DrawSurface(g,box,background,current,shadows,look);
+                var background=relief?.Base??(look==null?fill:SafeColor(look.Color,fill));
+                var ink=relief?.Ink??Legible(background,preferred);
+                // Relevo: o bloco embaixo do mouse afunda (Jogos também fica fundo enquanto aberto).
+                bool sunk=relief!=null&&(blocks.Count==hotBlock||card.Key=="Jogos"&&games!=null);
+                blocks.Add(box);
+                if(sunk){
+                    if(IsReading(card))relief!.Inset(g,RectangleF.Inflate(box,-3,-3),(box.Height-6)/2,3.4f);
+                    else relief!.Inset(g,box,box.Height/2,3.4f);
+                }else if(relief==null||!IsReading(card))DrawSurface(g,box,background,current,shadows,look);
                 if(card.Key=="Jogos")DrawGamesButton(g,box,ink);
                 else if(card.Items.Length>0)DrawShortcuts(g,box,card.Items,ink);
                 else if(card.Key=="Spotify")DrawSpotify(g,box,ink);
@@ -434,6 +475,7 @@ internal sealed partial class DesktopBar : Form {
     }
     void DrawSurface(Graphics g,RectangleF box,Color fill)=>DrawSurface(g,box,fill,current,shadows);
     internal static void DrawSurface(Graphics g,RectangleF box,Color fill,Settings current,ShadowCache shadows,Finish? look=null){
+        if(Relief.Of(current) is {} relief){relief.Raised(g,box,box.Height/2,2);return;}
         shadows.Draw(g,box,current);
         var opacity=look?.Opacity??current.Opacidade;
         if(look==null?current.ModoVidro:look.Style!=0){
@@ -501,18 +543,32 @@ internal sealed partial class DesktopBar : Form {
         var pale=light?Color.FromArgb(27,67,100):DesktopBar.pale;
         var orange=light?Color.FromArgb(145,57,5):DesktopBar.orange;
         var violet=light?Color.FromArgb(87,55,166):DesktopBar.violet;
+        // No tema em relevo os rótulos ficam discretos e o laranja fica só nos ícones e gráficos.
+        var relief=Relief.Of(current);
+        if(relief!=null)blue=green=pale=orange=violet=relief.Muted;
         var text=reading?.Text??[];
         var area=RectangleF.Inflate(box,-13,-1);
         switch(key){
             case "CPU":
             case "GPU":
+                bool isCpu=key=="CPU";
+                Color hardwareColor=isCpu?blue:green;
+                bool hot=Alerting(key);
+                if(hot)DrawAlert(g,box);
+                var heading=new RectangleF(area.X,area.Y,33,area.Height);
+                if(isCpu?current.IconeCpu:current.IconeGpu){
+                    var kind=isCpu?HardwareIcon.Kind.Processor:HardwareIcon.Kind.GraphicsCard;
+                    bool glow=isCpu?current.BrilhoIconeCpu:current.BrilhoIconeGpu;
+                    hardwareIcons.Draw(g,heading,relief?.Accent??hardwareColor,kind,light,glow);
+                }
+                else DrawText(g,key,bold,hardwareColor,heading);
                 if(current.GraficosAoPassar)hits.Add(new(box,key,null));
                 if(current.GraficosAoPassar && hovered==key && usageHistory[key].Count>1){
                     var history=usageHistory[key];
-                    var color=key=="CPU"?blue:green;
                     var left=area.X+76;
                     var width=area.Right-left;
-                    using var pen=new Pen(color,1.6f){LineJoin=LineJoin.Round};
+                    if(relief!=null)hardwareColor=relief.Accent;
+                    using var pen=new Pen(hardwareColor,1.6f){LineJoin=LineJoin.Round};
                     using var grid=new Pen(Color.FromArgb(55,ink));
                     g.DrawLine(grid,left,area.Y+20,area.Right,area.Y+20);
                     int index=0;
@@ -522,33 +578,33 @@ internal sealed partial class DesktopBar : Form {
                         if(index++>0)g.DrawLine(pen,last,point);
                         last=point;
                     }
-                    using var dot=new SolidBrush(color);
+                    using var dot=new SolidBrush(hardwareColor);
                     g.FillEllipse(dot,last.X-2,last.Y-2,4,4);
-                    DrawText(g,key,bold,color,new(area.X,area.Y,33,area.Height));
                     Write(0,34,37,ink);return;
                 }
-                DrawText(g,key,bold,key=="CPU"?blue:green,new(area.X,area.Y,33,area.Height));
                 Write(0,34,37,ink);
-                Write(1,74,47,ink);
+                Write(1,74,47,hot?alertRed:ink);
                 using(var divider=new Pen(Color.FromArgb(90,127,166,204)))g.DrawLine(divider,area.X+115,area.Y+14,area.X+115,area.Bottom-14);
                 if(text.Length>2){
-                    var label=key=="CPU"?"PCH":"HS";
+                    var label=isCpu?"PCH":"HS";
                     DrawText(g,label,bold,orange,new(area.X+122,area.Y,27,area.Height));
                     DrawText(g,text[2][(label.Length+1)..],bold,ink,new(area.Right-47,area.Y,47,area.Height),rightAligned:true);
                 }
                 return;
             case "Memoria":
-                Ring(g,new(area.X,area.Y+8,24,24),reading?.Ring,light?Color.DarkGoldenrod:Color.Yellow,null,ink);
+                hits.Add(new(box,"Memoria",null));
+                hardwareIcons.Draw(g,new(area.X,area.Y,33,area.Height),relief?.Accent??(light?Color.DarkGoldenrod:Color.Yellow),
+                    HardwareIcon.Kind.Memory,light,current.BrilhoIconeCpu,reading?.Ring??0);
                 Write(0,32,39,ink);Write(1,73,58,light?pale:Color.FromArgb(200,212,228),body);
                 return;
             case "Disco":
-                Ring(g,new(area.X,area.Y+7,26,26),reading?.Ring,blue,"C:\\",ink);
-                Write(0,33,52,ink);Write(1,85,74,pale);Write(2,160,77,pale);
-                hits.Add(new(box,reading?.Ring is int used?$"Disco C: {used}% usado":"Disco C:",null));return;
+                Ring(g,new(area.X,area.Y+7,26,26),reading?.Ring,relief?.Accent??blue,"C:\\",ink);
+                Write(0,31.7f,52,ink);Write(1,85,74,pale);Write(2,160,77,pale);
+                hits.Add(new(box,"Disco",null));return;
             case "Rede":
                 Write(0,0,88,ink);Write(1,94,86,ink);return;
             case "Codex":
-                Ring(g,new(area.X,area.Y+7,26,26),reading?.Ring,violet,"C",ink);
+                Ring(g,new(area.X,area.Y+7,26,26),reading?.Ring,relief?.Accent??violet,"C",ink);
                 Write(0,34,90,ink);hits.Add(new(box,"Saldo do Codex. 7d indica o limite semanal.",null));return;
             case "Bateria":
                 if(reading?.Devices is {} devices)DrawBatteries(g,box,devices,ink);
@@ -557,24 +613,24 @@ internal sealed partial class DesktopBar : Form {
         void Write(int index,float offset,float width,Color color,Font? font=null){
             var value=index<text.Length?text[index]:"—";
             if(key is "Rede" or "Disco" && value.Length>1 && "↓↑LG".Contains(value[0])){
-                DrawText(g,value[..1],bold,key=="Rede"?blue:pale,new(area.X+offset,area.Y,11,area.Height));
+                DrawText(g,value[..1],bold,key=="Rede"?relief?.Accent??blue:pale,new(area.X+offset,area.Y,11,area.Height));
                 DrawText(g,value[2..],font??bold,ink,new(area.X+offset+12,area.Y,width-12,area.Height));
             }else DrawText(g,value,font??bold,color,new(area.X+offset,area.Y,width,area.Height));
         }
     }
-    void Ring(Graphics g,RectangleF area,int? pct,Color accent,string? label,Color text){
+    void Ring(Graphics g,RectangleF area,int? pct,Color accent,string label,Color text){
         using var track=new Pen(Color.FromArgb(105,127,166,204),2);
         g.DrawEllipse(track,area);
         if(pct is >0){
             using var stroke=new Pen(accent,2.2f){StartCap=LineCap.Round,EndCap=LineCap.Round};
             g.DrawArc(stroke,area,-90,Math.Min(100,pct.Value)*3.6f);
         }
-        if(label!=null){DrawText(g,label,small,text,area,true);return;}
-        var chip=new RectangleF(area.X+6,area.Y+8,12,7);
-        using var pin=new Pen(text,1);
-        g.DrawRectangle(pin,chip.X,chip.Y,chip.Width,chip.Height);
-        g.DrawLine(pin,chip.X+3,chip.Y+3,chip.Right-3,chip.Y+3);
-        for(int i=0;i<4;i++)g.DrawLine(pin,chip.X+2+i*2.5f,chip.Bottom,chip.X+2+i*2.5f,chip.Bottom+2);
+        // Centra pelo desenho das letras: a caixa de texto do Windows deixa sobras desiguais e o rótulo sai torto.
+        using var shape=new GraphicsPath();
+        shape.AddString(label,small.FontFamily,(int)small.Style,small.Size,PointF.Empty,StringFormat.GenericTypographic);
+        var ink=shape.GetBounds();
+        using var brush=new SolidBrush(text);
+        g.DrawString(label,small,brush,new PointF(area.X+area.Width/2-ink.X-ink.Width/2,area.Y+area.Height/2-ink.Y-ink.Height/2),StringFormat.GenericTypographic);
     }
     void DrawShortcuts(Graphics g,RectangleF box,IReadOnlyList<Shortcut> entries,Color ink){
         for(int i=0;i<entries.Count;i++){
@@ -666,7 +722,7 @@ internal sealed partial class DesktopBar : Form {
         }
     }
     void DrawSound(Graphics g,RectangleF box,Color ink){
-        var pale=ink.GetBrightness()<.4f?Color.FromArgb(27,67,100):DesktopBar.pale;
+        var pale=Relief.Of(current) is {} skin?skin.Accent:ink.GetBrightness()<.4f?Color.FromArgb(27,67,100):DesktopBar.pale;
         var icon=new RectangleF(box.X+12,box.Y+13,15,16);
         using var speaker=new Pen(pale,1.55f){LineJoin=LineJoin.Round};
         g.DrawPolygon(speaker,(PointF[])[new(icon.X,icon.Y+5),new(icon.X+4,icon.Y+5),new(icon.X+9,icon.Y+1),
@@ -707,17 +763,23 @@ internal sealed partial class DesktopBar : Form {
         if(top+panel.Height>area.Bottom)top=Math.Max(area.Top,anchor.Top-panel.Height-gap);
         panel.Location=new Point(left,top);
         panel.FormClosed+=(_,_)=>{soundPanel=null;ReleaseFocus();};
-        panel.SetGlass(current.VidroSom,current.TransparenciaSom);
+        if(Relief.Of(current) is {} relief)panel.SetRelief(relief);
+        else{
+            var tint=SafeColor(current.Fundo,panel.BackColor);
+            panel.SetTint(tint,Legible(tint,SafeColor(current.Texto,Color.White)));
+            panel.SetGlass(current.VidroSom,current.TransparenciaSom);
+        }
         panel.PrepareOpening();
         MenuSpring.Play(panel,anchor);
         panel.Show();
     }
     protected override void Dispose(bool disposing){
         if(disposing){
-            games?.Close();samples.Dispose();motion.Dispose();pointerWatch.Dispose();shortcutMotion.Dispose();tray.Visible=false;tray.Dispose();menu.Dispose();tips.Dispose();
+            games?.Close();samples.Dispose();cardWait?.Dispose();processCard?.Close();nudge.Dispose();motion.Dispose();pointerWatch.Dispose();shortcutMotion.Dispose();tray.Visible=false;tray.Dispose();menu.Dispose();tips.Dispose();
             foreach(var b in icons.Values)b?.Dispose();
             soundPanel?.Close();audio.Dispose();spotify.Dispose();sampler.Dispose();shadows.Dispose();layer.Dispose();
             foreach(var halo in batteryHalos.Values)halo.Dispose();batteryHalos.Clear();
+            hardwareIcons.Dispose();
             bold.Dispose();body.Dispose();small.Dispose();coverTitle.Dispose();
         }
         base.Dispose(disposing);
@@ -742,13 +804,15 @@ internal sealed partial class Layer : IDisposable {
     [DllImport("gdi32")]static extern nint CreateDIBSection(nint dc,ref BitmapHeader info,uint usage,out nint bits,nint section,uint offset);
     [DllImport("user32",SetLastError=true)]static extern bool UpdateLayeredWindow(nint h,nint screen,ref P at,ref P size,nint dc,ref P source,uint key,ref Blend blend,uint flags);
     [DllImport("user32")]static extern bool SetWindowPos(nint h,nint after,int x,int y,int w,int height,uint flags);
-    [DllImport("user32",EntryPoint="FindWindowW",CharSet=CharSet.Unicode)]static extern nint FindWindow(string type,string? title);
-    [DllImport("user32")]static extern nint GetWindow(nint h,uint command);
-    [DllImport("user32",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(nint h,int index);
     nint dc,handle,previous;
     Bitmap? bitmap;
     // Só quando a barra pertence à área de trabalho é preciso não mexer na dona.
     public static bool KeepOwner;
+    // Opacidade da barra inteira; a proteção OLED usa para apagá-la.
+    public byte Alpha=255;
+    [DllImport("user32",EntryPoint="FindWindowW",CharSet=CharSet.Unicode)]static extern nint FindWindow(string type,string? title);
+    [DllImport("user32")]static extern nint GetWindow(nint h,uint command);
+    [DllImport("user32",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(nint h,int index);
     // "Para o fundo" quer dizer logo acima da área de trabalho. No Win+D o Windows traz a área de
     // trabalho para a frente, e o fundo absoluto deixava a barra escondida atrás dela.
     public static void ToBottom(nint h){
@@ -799,9 +863,13 @@ internal sealed partial class Layer : IDisposable {
         var size=new P(bitmap!.Width,bitmap.Height);
         var at=new P(x,y);
         var point=new P(0,0);
-        var blend=new Blend{Alpha=255,Format=1};
-        UpdateLayeredWindow(h,0,ref at,ref size,dc,ref point,0,ref blend,2);
+        var blend=new Blend{Alpha=Alpha,Format=1};
+        Drawn=bitmap.Size;
+        if(!UpdateLayeredWindow(h,0,ref at,ref size,dc,ref point,0,ref blend,2))Failure=Marshal.GetLastWin32Error();
     }
+    // Último tamanho desenhado e o erro do Windows, se o desenho não entrou.
+    public Size Drawn;
+    public int Failure;
     void ReleaseBitmap(){
         bitmap?.Dispose();bitmap=null;
         if(handle==0)return;

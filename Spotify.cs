@@ -5,7 +5,7 @@ internal sealed record MediaState(string Title,string Artist,string Album,bool P
 internal sealed partial class Spotify : IDisposable {
     GlobalSystemMediaTransportControlsSessionManager? manager;
     GlobalSystemMediaTransportControlsSession? session;
-    string coverKey="";
+    string coverKey="",coverMark="";
     bool disposed;
     public event Action? PlaybackChanged;
     public Color Tint {get;private set;}=Color.Teal;
@@ -58,34 +58,49 @@ internal sealed partial class Spotify : IDisposable {
         try{
             manager??=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
             if(disposed)return;
-            var active=manager?.GetSessions()?.FirstOrDefault(s=>s?.SourceAppUserModelId?.Contains("Spotify",StringComparison.OrdinalIgnoreCase)==true);
+            var active=Pick(manager?.GetSessions());
             if(session!=active){
                 Detach();
-                session=active;
+                session=active;sourceId=active?.SourceAppUserModelId??"";
                 if(session!=null){session.PlaybackInfoChanged+=OnPlaybackChanged;session.MediaPropertiesChanged+=OnTrackChanged;}
             }
-            if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();return;}
+            await RefreshOther();
+            if(disposed)return;
+            if(session==null){State=new("Abra o "+Service,"","",false,false);ClearCover();return;}
             var info=await session.TryGetMediaPropertiesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
             if(disposed)return;
             if(info==null){State=new("Escolha uma faixa","","",false,false);ClearCover();return;}
             var playing=ReadPlayback()??State.Playing;
-            State=new(string.IsNullOrWhiteSpace(info.Title)?"Escolha uma faixa":info.Title,info.Artist??"",info.AlbumTitle??"",playing,!string.IsNullOrWhiteSpace(info.Title));
-            var key=info.Title+"|"+info.Artist+"|"+info.AlbumTitle;
-            if(coverKey==key)return; if(coverKey!="")ClearCover(); if( (key==failedKey && DateTime.UtcNow<retryArt))return; failedKey=key;retryArt=DateTime.UtcNow.AddSeconds(3);
-            ClearCover();
+            State=new(string.IsNullOrWhiteSpace(info.Title)?"Escolha uma faixa":OneLine(info.Title),OneLine(info.Artist),OneLine(info.AlbumTitle),playing,!string.IsNullOrWhiteSpace(info.Title));
+            YouTube=Browser&&IsYouTube(info.Title);
+            var key=info.Title+"|"+info.Artist+"|"+info.AlbumTitle+"|"+YouTube;
+            // O navegador troca o título antes da capa: em vídeo a imagem é conferida de novo a cada leitura.
+            if(coverKey!=key){
+                if(coverKey!="")ClearCover();
+                if(key==failedKey && DateTime.UtcNow<retryArt)return;
+                failedKey=key;retryArt=DateTime.UtcNow.AddSeconds(3);
+            }else if(!Browser)return;
             var thumbnail=info.Thumbnail;if(thumbnail==null)return;
             using var source=await thumbnail.OpenReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
             if(disposed||source==null||source.Size is 0 or >2097152)return;
             using var stream=source.AsStreamForRead();
-            using var image=Image.FromStream(stream);
+            using var data=new MemoryStream();
+            await stream.CopyToAsync(data).WaitAsync(TimeSpan.FromSeconds(2));
+            if(disposed)return;
+            var mark=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data.ToArray()));
+            if(coverKey==key && mark==coverMark)return;
+            data.Position=0;
+            using var image=Image.FromStream(data);
             const int size=220;
             using var scaled=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using(var g=Graphics.FromImage(scaled)){
                 g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 float scale=Math.Min((float)size/image.Width,(float)size/image.Height);
                 float width=image.Width*scale,height=image.Height*scale;
-                g.DrawImage(image,(size-width)/2,(size-height)/2,width,height);
+                if(Browser)FitWebArt(g,image,size);
+                else g.DrawImage(image,(size-width)/2,(size-height)/2,width,height);
             }
+            Cover?.Dispose();
             Cover=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using(var g=Graphics.FromImage(Cover))
             using(var shape=RoundedButton.Rounded(new Rectangle(0,0,size,size),20))
@@ -93,10 +108,10 @@ internal sealed partial class Spotify : IDisposable {
                 g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.FillPath(art,shape);
             }
-            failedKey=null;Tint=Dominant(scaled);
-            coverKey=key;
+            failedKey=null;Tint=YouTube?Color.FromArgb(229,9,20):Browser?Color.Gray:Dominant(scaled);
+            coverKey=key;coverMark=mark;
         }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or IOException or ArgumentException or InvalidOperationException){
-            if(session==null){State=new("Abra o Spotify","","",false,false);ClearCover();}
+            if(session==null){State=new("Abra o "+Service,"","",false,false);ClearCover();}
         }
     }
     // Cor que ocupa mais área na capa; detalhes pequenos e muito vivos não vencem o fundo.
@@ -135,7 +150,7 @@ internal sealed partial class Spotify : IDisposable {
         }catch(Exception e) when(e is System.Runtime.InteropServices.COMException or TimeoutException or InvalidOperationException or NullReferenceException){return false;}
     }
     void ClearCover(){ Tint=Color.Teal;Cover?.Dispose();Cover=null;coverKey=""; }
-    public void Dispose(){disposed=true;Detach();ClearCover();}
+    public void Dispose(){disposed=true;Watch([]);Detach();ClearCover();ClearOther();}
 }
 
 

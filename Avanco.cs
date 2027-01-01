@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-// Roda do mouse sobre a capa: avança ou volta dentro da mesma música.
+// Roda do mouse sobre a barra de tempo ou o anel: avança ou volta dentro da mesma música.
 internal sealed partial class Spotify {
     TimeSpan seekPosition;
     DateTimeOffset seekAt;
@@ -31,25 +31,36 @@ internal sealed partial class Spotify {
 }
 
 internal sealed partial class DesktopBar {
-    RectangleF coverArea,previewCoverArea,previewRailArea;
+    RectangleF coverArea,previewCoverArea,previewRailArea,previewRingArea,otherRingArea;
     VolumeWheel seekWheel;
     long seekUntil;
 
     bool SeekFromCover(MouseEventArgs e){
         var point=new PointF(e.X/ratio,e.Y/ratio);
-        if(!coverArea.Contains(point)&&!previewCoverArea.Contains(point)&&!previewRailArea.Contains(point))return false;
+        if(otherSeekArea.Contains(point)||otherRingArea.Contains(point)){
+            if(e is HandledMouseEventArgs other)other.Handled=true;
+            int jumps=seekWheel.Consume(e.Delta)/2;
+            if(jumps!=0)_=SeekOtherRow(jumps*5);
+            return true;
+        }
+        if(!previewRailArea.Contains(point)&&!previewRingArea.Contains(point))return false;
         if(e is HandledMouseEventArgs handled)handled.Handled=true;
         // Consume devolve 2 por clique da roda; cada clique vale 5 segundos.
         int steps=seekWheel.Consume(e.Delta)/2;
         if(steps!=0)_=SeekTrack(steps*5);
         return true;
     }
+    async Task SeekOtherRow(int seconds){
+        await spotify.SeekOther(seconds);
+        await Task.Delay(120);
+        if(!IsDisposed)Render();
+    }
     async Task SeekTrack(int seconds){
         seekUntil=Environment.TickCount64+800;
         HideOverlayLater();
         var request=spotify.SeekBy(seconds);
         Render();
-        if(!await request&&!IsDisposed){seekUntil=0;tips.Show("O Spotify não aceitou avançar esta faixa.",this,PointToClient(Cursor.Position),1800);}
+        if(!await request&&!IsDisposed){seekUntil=0;tips.Show(spotify.Browser?"O navegador não aceitou avançar este vídeo.":"O "+spotify.Service+" não aceitou avançar esta faixa.",this,PointToClient(Cursor.Position),1800);}
         if(!IsDisposed)Render();
     }
     // Mostra o tempo no próprio card enquanto a pessoa avança ou volta.

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Text.Json;
 
@@ -98,6 +98,8 @@ internal sealed partial class SettingsForm : Form {
         header.Controls.Add(new Label{Text="\uECA5",Font=new Font("Segoe Fluent Icons",17F),Width=48,
             ForeColor=Accent,Dock=DockStyle.Left,TextAlign=ContentAlignment.MiddleLeft});
         header.Controls.Add(summary);
+        var channel=ChannelLink();header.Controls.Add(channel);channel.BringToFront();
+        header.Layout+=(_,_)=>channel.Location=new Point((header.ClientSize.Width-channel.Width)/2,(header.ClientSize.Height-channel.Height)/2);
         outer.Controls.Add(header,0,0);
         var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Margin=new Padding(0)};
         layout.ColumnStyles.Add(new(SizeType.Absolute,212));
@@ -136,9 +138,9 @@ internal sealed partial class SettingsForm : Form {
             Size=new(36,38),TextAlign=ContentAlignment.MiddleCenter});
         searchBox.Controls.Add(search);nav.Controls.Add(searchBox);
         searchBox.Click+=(_,_)=>search.Focus();
-        string[] tags=["windows início inicialização gráficos histórico clima cidade tempo","spotify música som volume bateria cpu gpu disco rede memória codex",
+        string[] tags=["windows início inicialização gráficos histórico clima cidade tempo alerta temperatura aviso","spotify música som volume bateria cpu gpu disco rede memória codex",
             "vidro glass opacidade fonte altura largura","blur desfoque horizontal vertical","alinhamento margem deslocamento monitor tela",
-            "jogos som vidro glass transparência","paleta claro escuro branco","jogos adicionar remover ícones","ajuda erro suporte diagnóstico feedback sugestão github atualização"];
+            "jogos som vidro glass transparência","paleta claro escuro branco relevo estilo","jogos adicionar remover ícones","ajuda erro suporte diagnóstico feedback sugestão github atualização"];
         var groups=new List<Label>();
         void SelectSection(int index){
             panelBody.SuspendLayout();
@@ -264,8 +266,8 @@ internal sealed partial class SettingsForm : Form {
                 "Jogos"=>("\uE7FC","Biblioteca de jogos"),
                 "CPU"=>("\uE950","Processador e chipset"), "GPU"=>("\uE7F4","Placa de vídeo e hotspot"),
                 "Memoria"=>("\uE964","Uso de RAM"),"Disco"=>("\uEDA2","Temperatura, leitura e gravação"),
-                "Clima"=>("\uE9CA","Cidade em Geral • Open-Meteo"),
                 "Rede"=>("\uE839","Download e upload"),"Bateria"=>("\uE83F","Dispositivos sem fio"),
+                "Clima"=>("\uE9CA","Cidade em Geral • Open-Meteo"),
                 _=>("\uE767","Volume e saída de áudio")};
             var row=new TableLayoutPanel{ColumnCount=4,RowCount=1,Height=38,Margin=new Padding(0,0,0,3),
                 BackColor=id==selectedPanel?Color.FromArgb(33,65,95):Color.FromArgb(24,40,59)};
@@ -386,6 +388,7 @@ internal sealed partial class SettingsForm : Form {
         }
         Section("Jogos",model.VidroJogos,i=>model.VidroJogos=i,model.TransparenciaJogos,v=>model.TransparenciaJogos=v);
         Section("Som",model.VidroSom,i=>model.VidroSom=i,model.TransparenciaSom,v=>model.TransparenciaSom=v);
+        Section("Música",model.VidroMusica,i=>model.VidroMusica=i,model.TransparenciaMusica,v=>model.TransparenciaMusica=v);
         var icons=new FlowLayoutPanel{Width=390,Height=42,WrapContents=false};
         void SelectIcons(bool original){
             model.IconesBatteryHub=original;
@@ -425,12 +428,34 @@ internal sealed partial class SettingsForm : Form {
         SelectStyle(model.ModoVidro?(model.Cristal?2:1):0);
         rows.Controls.Add(SettingRow("Acabamento",styles));
         Slider(rows,"Reflexo do cristal",0,150,1,model.Reflexo,v=>model.Reflexo=v,"%");
+        AddHardwareChoice("CPU","Ícone de processador",model.IconeCpu,value=>model.IconeCpu=value);
+        AddGlowSwitch("Brilho do ícone da CPU",model.BrilhoIconeCpu,value=>model.BrilhoIconeCpu=value);
+        AddHardwareChoice("GPU","Ícone de placa de vídeo",model.IconeGpu,value=>model.IconeGpu=value);
+        AddGlowSwitch("Brilho do ícone da GPU",model.BrilhoIconeGpu,value=>model.BrilhoIconeGpu=value);
+        AddGlowSwitch("Brilho do controle em Jogos",model.BrilhoIconeJogos,value=>model.BrilhoIconeJogos=value);
         ColorRow(rows,"Fundo",model.Fundo,v=>model.Fundo=v);
         ColorRow(rows,"Texto",model.Texto,v=>model.Texto=v);
         Slider(rows,"Opacidade do fundo",5,100,1,model.Opacidade*100,v=>model.Opacidade=v/100,"%");
         Slider(rows,"Tamanho",65,145,1,model.Tamanho*100,v=>model.Tamanho=v/100,"%");
         Slider(rows,"Espaço entre blocos",0,32,1,model.Espaco,v=>model.Espaco=v," px");
         page.Controls.Add(rows);return page;
+
+        void AddHardwareChoice(string label,string icon,bool useIcon,Action<bool> update){
+            var choice=new ComboBox{
+                Width=300,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,
+                BackColor=Canvas,ForeColor=Paper,AccessibleName="Identificação de "+label
+            };
+            choice.Items.AddRange([label,icon]);
+            choice.SelectedIndex=useIcon?1:0;
+            choice.SelectedIndexChanged+=(_,_)=>{update(choice.SelectedIndex==1);QueuePreview();};
+            rows.Controls.Add(SettingRow("Exibir "+label,choice));
+        }
+
+        void AddGlowSwitch(string label,bool enabled,Action<bool> update){
+            var toggle=new MiniSwitch{Width=44,Height=40,Checked=enabled,AccessibleName=label};
+            toggle.CheckedChanged+=(_,_)=>{update(toggle.Checked);QueuePreview();};
+            rows.Controls.Add(SettingRow(label,toggle));
+        }
     }
     Control ShadowPage(){
         var page=ScrollPage();var rows=FormRows();rows.Controls.Add(Sample());
@@ -447,12 +472,13 @@ internal sealed partial class SettingsForm : Form {
             update.Enabled=false;
             try{
                 using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(8)};
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.2");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("PainelDesktop/1.3");
                 using var release=JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/Candidon7/PainelDesktop/releases/latest"));
                 var tag=release.RootElement.GetProperty("tag_name").GetString();
                 if(!Version.TryParse(tag?.TrimStart('v'),out var remote))throw new FormatException();
                 if(update.IsDisposed)return;
-                if(remote>new Version(1,2,2)){
+                // Compara com a versão deste programa: o número escrito à mão ficava para trás.
+                if(remote>=new Version(1,3,0)){ // esta é a beta: a 1.3.0 final já conta como mais nova
                     if(MessageBox.Show(this,$"Versão {tag} disponível. Abrir o GitHub?","Atualização",MessageBoxButtons.YesNo)==DialogResult.Yes)
                         Process.Start(new ProcessStartInfo("https://github.com/Candidon7/PainelDesktop/releases/latest"){UseShellExecute=true})?.Dispose();
                 }else MessageBox.Show(this,$"Nenhuma versão mais recente. Última publicação no GitHub • {tag}","Painel Desktop");
@@ -473,9 +499,23 @@ internal sealed partial class SettingsForm : Form {
         var pin=new MiniSwitch{Width=44,Height=40,Checked=model.FixarNaAreaDeTrabalho,AccessibleName="Manter o painel visível ao usar Win+D"};
         pin.CheckedChanged+=(_,_)=>{model.FixarNaAreaDeTrabalho=pin.Checked;QueuePreview();};
         rows.Controls.Add(SettingRow("Visível no Win+D",pin));
+        var oled=new MiniSwitch{Width=44,Height=40,Checked=model.ProtecaoOled,AccessibleName="Proteção para telas OLED"};
+        oled.CheckedChanged+=(_,_)=>{model.ProtecaoOled=oled.Checked;QueuePreview();};
+        rows.Controls.Add(SettingRow("Proteção OLED",oled));
         var coverLight=new MiniSwitch{Width=44,Height=40,Checked=model.LuzDaCapa,AccessibleName="Luz da capa no Spotify"};
         coverLight.CheckedChanged+=(_,_)=>{model.LuzDaCapa=coverLight.Checked;QueuePreview();};
         rows.Controls.Add(SettingRow("Luz da capa",coverLight));
+        var web=new MiniSwitch{Width=44,Height=40,Checked=model.NavegadorNoCard,AccessibleName="Controlar o vídeo do navegador no card de música"};
+        web.CheckedChanged+=(_,_)=>{model.NavegadorNoCard=web.Checked;QueuePreview();};
+        rows.Controls.Add(SettingRow("YouTube no card",web));
+        var alert=new MiniSwitch{Width=44,Height=40,Checked=model.AlertaTemperatura,AccessibleName="Alerta de temperatura"};
+        alert.CheckedChanged+=(_,_)=>{model.AlertaTemperatura=alert.Checked;QueuePreview();};
+        rows.Controls.Add(SettingRow("Alerta de temperatura",alert));
+        Slider(rows,"Limite da CPU",60,100,1,model.LimiteCpu,v=>model.LimiteCpu=(int)v," °C");
+        Slider(rows,"Limite da GPU",60,100,1,model.LimiteGpu,v=>model.LimiteGpu=(int)v," °C");
+        var notify=new MiniSwitch{Width=44,Height=40,Checked=model.AvisoTemperatura,AccessibleName="Aviso do Windows para temperatura"};
+        notify.CheckedChanged+=(_,_)=>{model.AvisoTemperatura=notify.Checked;QueuePreview();};
+        rows.Controls.Add(SettingRow("Aviso do Windows",notify));
         var city=new TextBox{Width=222,BackColor=Canvas,ForeColor=Paper,Text=model.Cidade?.Name.Split(',')[0]??"",MaxLength=100};
         var places=new ComboBox{Width=372,DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=460};
         if(model.Cidade!=null){places.Items.Add(model.Cidade);places.SelectedIndex=0;}
@@ -529,7 +569,7 @@ internal sealed partial class SettingsForm : Form {
         LoadTowns(true);
         rows.Controls.Add(note);
         var update=UpdateButton();
-        rows.Controls.Add(SettingRow("Painel Desktop 1.2.3",update));
+        rows.Controls.Add(SettingRow("Painel Desktop 1.3 Beta",update));
         page.Controls.Add(rows);
         return page;
     }
@@ -589,6 +629,7 @@ internal sealed partial class SettingsForm : Form {
         shortcuts.BeginUpdate();_=shortcuts.SmallImageList!.Handle;shortcuts.Items.Clear();UpdateSummary();
         for(int i=0;i<model.Atalhos.Count;i++){
             var entry=model.Atalhos[i];
+            if(entry.Group=="ModoJogo")continue;
             var item=new ListViewItem("  "+entry.Name){Tag=i,ToolTipText=entry.File,BackColor=shortcuts.Items.Count%2==0?Surface:Line};
             var images=shortcuts.SmallImageList!;
             if(!images.Images.ContainsKey(entry.File)){
@@ -609,7 +650,7 @@ internal sealed partial class SettingsForm : Form {
         using var selector=new OpenFileDialog{Title="Escolher atalhos ou aplicativos",Multiselect=true,Filter="Atalhos e aplicativos|*.lnk;*.exe;*.url;*.cmd;*.bat"};
         if(selector.ShowDialog(this)!=DialogResult.OK)return;
         foreach(string path in selector.FileNames){
-            if(model.Atalhos.Any(s=>string.Equals(s.File,path,StringComparison.OrdinalIgnoreCase)))continue;
+            if(model.Atalhos.Any(s=>s.Group!="ModoJogo"&&string.Equals(s.File,path,StringComparison.OrdinalIgnoreCase)))continue;
             model.Atalhos.Add(new(Path.GetFileNameWithoutExtension(path),path));
         }
         FillShortcuts();

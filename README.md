@@ -19,7 +19,7 @@ Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e
 | Painel básico | Windows 11 x64 e [.NET Desktop Runtime 10 x64](https://dotnet.microsoft.com/pt-br/download/dotnet/10.0). Escolha **Desktop Runtime**. |
 | Temperaturas | [HWiNFO64](https://www.hwinfo.com/download/) com sensores ativos e **Shared Memory Support** habilitado. A disponibilidade varia conforme o hardware. |
 | Baterias de mouse, headset e controles | **[BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)** em execução, em versão compatível que atualize o arquivo WirelessBattery descrito no [manual](MANUAL.md). |
-| Música | Spotify para Windows com sessão de mídia ativa. Comandos alternativos dependem de spotify_cli.exe. |
+| Música e vídeo | Spotify ou Deezer para Windows, ou um vídeo no navegador, com sessão de mídia ativa. Comandos alternativos dependem de spotify_cli.exe. |
 | Limite do Codex | Sessões locais compatíveis. Esse indicador começa desligado. |
 
 Quando o HWiNFO não fornece dados da GPU, o painel pode mostrar a atividade pelo contador do Windows. HWiNFO e BatteryHub são opcionais e instalados separadamente. Oculte os blocos que não usa em **Personalizar painéis → Painéis**.
@@ -34,6 +34,16 @@ Quando o HWiNFO não fornece dados da GPU, o painel pode mostrar a atividade pel
 
 A versão pública não inclui jogos, ROMs, emuladores, atalhos pessoais. Abra **Personalizar painéis → Atalhos → Adicionar…**, selecione seus próprios atalhos e salve. No menu Jogos, digite para buscar e use o botão direito para favoritar.
 
+## Novidades da 1.3 (beta)
+
+- **13 temas em relevo**, opcionais, na barra, nos menus e no Volume. O visual anterior continua disponível.
+- **Volume novo:** botão giratório, desenho do som, **volume de cada aplicativo** e abas **Saída** e **Microfone**, com mudo em um clique.
+- **Música e vídeo no mesmo card:** Spotify, Deezer e o vídeo do navegador.
+- **Ícones de CPU, GPU e Jogos**, com brilho que liga e desliga, e novo ícone de memória.
+- **Quem está usando a memória:** pare o mouse no bloco para ver os 5 maiores.
+- **Alerta de temperatura** de CPU e GPU e **proteção para telas OLED**, ambos opcionais.
+- **Menu Jogos** abre na hora e mostra uma silhueta ao arrastar um jogo.
+- Correção da barra no segundo monitor.
 ## Novidades da 1.2
 
 - **Clima** da sua cidade, opcional: escolha em **Geral** e ligue em **Painéis**.

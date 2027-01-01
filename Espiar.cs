@@ -33,8 +33,13 @@ internal sealed partial class DesktopBar {
             return;
         }
         if(message.Msg==ExplorerBack){desktopOwner=0;PinToDesktop();}
+        // Antes de mudar posição ou tamanho: a barra não aceita ser encolhida.
+        if(message.Msg==0x46)KeepSize(ref message);
         base.WndProc(ref message);
     }
+    // O card aberto desce sobre outras janelas: enquanto ele existe, a barra fica na frente.
+    void RaiseForCard()=>PlaceWindow(Handle,-1,0,0,0,0,Layer.KeepOwner?0x213u:0x13u);
+    void LowerAfterCard(){ if(peekTimer?.Enabled!=true)Layer.ToBottom(Handle); }
     void StartPeek(){
         if(peekTimer==null){
             peekTimer=new System.Windows.Forms.Timer{Interval=250};

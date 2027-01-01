@@ -30,20 +30,28 @@ internal sealed partial class DesktopBar {
             g.DrawLine(pen,x,y-half,x,y+half);
         }
     }
-    static void OpenSpotify(){
+    // Abre o app de música do card, ou o da outra linha.
+    void OpenSpotify()=>OpenApp(spotify.Service);
+    void OpenApp(string name){
+        var app=name!="Deezer"?"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
+            :spotify.MusicId.Contains("Deezer",StringComparison.OrdinalIgnoreCase)?spotify.MusicId:"com.deezer.deezer-desktop";
         try{
-            Process.Start(new ProcessStartInfo(@"shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"){UseShellExecute=true})?.Dispose();
-        }catch(System.ComponentModel.Win32Exception e){MessageBox.Show(e.Message,"Abrir Spotify");}
+            Process.Start(new ProcessStartInfo(@"shell:AppsFolder\"+app){UseShellExecute=true})?.Dispose();
+        }catch(System.ComponentModel.Win32Exception e){MessageBox.Show(e.Message,"Abrir "+name);}
     }
+
     static string Stamp(TimeSpan t)=>$"{(int)t.TotalMinutes}:{t.Seconds:00}";
     // Luz na cor do álbum: halo por fora do bloco e borda acesa. Surge junto com a capa nova.
     void DrawCoverGlow(Graphics g,RectangleF box,float reveal){
-        var light=Vivid(spotify.Tint);
+        // No vídeo, vermelho puro e discreto: clarear o tom deixaria rosado.
+        // Nos temas em relevo o contorno e o brilho seguem a cor do tema.
+        var light=Relief.Of(current)?.Accent??(spotify.YouTube?Color.FromArgb(229,9,20):Vivid(spotify.Tint));
+        int halo=spotify.YouTube?7:15;
         var state=g.Save();
         using(var inside=Rounded(box,21))g.SetClip(inside,CombineMode.Exclude);
         for(int spread=9;spread>=1;spread--){
             using var ring=Rounded(RectangleF.Inflate(box,spread,spread),21+spread);
-            using var soft=new SolidBrush(Alpha(light,(int)(15*reveal)));
+            using var soft=new SolidBrush(Alpha(light,(int)(halo*reveal)));
             g.FillPath(soft,ring);
         }
         g.Restore(state);
@@ -63,34 +71,39 @@ internal sealed partial class DesktopBar {
     }
     void DrawSpotify(Graphics g,RectangleF box,Color ink){
         bool light=ink.GetBrightness()<.4f;
-        var pale=light?Color.FromArgb(27,67,100):DesktopBar.pale;
-        var green=waveInk=light?Color.FromArgb(9,89,61):DesktopBar.green;
+        var relief=Relief.Of(current);
+        var pale=relief?.Muted??(light?Color.FromArgb(27,67,100):DesktopBar.pale);
+        var green=waveInk=relief!=null?relief.Accent:spotify.Browser?(light?Color.FromArgb(38,38,38):Color.FromArgb(244,246,248)):light?Color.FromArgb(9,89,61):DesktopBar.green;
         float reveal=1-MathF.Pow(1-MediaProgress(artStart),3);
-        if(ExpandedPlayer&&spotify.Cover!=null){
+        if(ExpandedPlayer&&spotify.Cover!=null&&!spotify.Browser){
             using var tint=new LinearGradientBrush(box,Alpha(spotify.Tint,(int)(55*reveal)),Color.Transparent,0f);
             using var mask=Rounded(RectangleF.Inflate(box,-1,-1),20);
             g.FillPath(tint,mask);
         }
         // Tocando, a palavra e as barrinhas somem para o nome da música caber; a capa abre o Spotify.
-        bool compact=ExpandedPlayer&&spotify.Cover!=null;
+        // Em vídeo não há "Vídeo ·····": capa e nome ficam no lugar, tocando ou pausado.
+        bool detailed=ExpandedPlayer||(spotify.Browser&&spotify.State.Ready);
+        bool compact=detailed&&(spotify.Cover!=null||spotify.Browser);
         var open=new RectangleF(box.X+10,box.Y+5,compact?36:47,32);
-        if(current.LuzDaCapa&&ExpandedPlayer&&spotify.Cover!=null)DrawCoverGlow(g,box,reveal);
-        if(!compact)DrawText(g,"Spotify",bold,green,open);
-        hits.Add(new(box,"Spotify",spotify.State.Ready?ShowAlbum:null,IsMedia:true));
-        hits.Add(new(open,"Abrir Spotify",OpenSpotify,IsMedia:true));
+        // YouTube: vermelho leve, tocando ou pausado. Outro vídeo: sem cor. A miniatura nunca pinta o card.
+        if(spotify.YouTube||(!spotify.Browser&&current.LuzDaCapa&&ExpandedPlayer&&spotify.Cover!=null))DrawCoverGlow(g,box,reveal);
+        if(!compact)DrawText(g,spotify.Browser?"Vídeo":spotify.Service,bold,green,open);
+        hits.Add(new(box,"Spotify",spotify.State.Ready||spotify.Dual||spotify.HasMusicApp?ShowAlbum:null,IsMedia:true));
+        if(!spotify.Browser)hits.Add(new(open,"Abrir "+spotify.Service,OpenSpotify,IsMedia:true));
         waveBox=compact?RectangleF.Empty:new(box.X+57,box.Y+10,25,22);
-        float titleLeft=box.X+(compact?8:87);
+        float titleLeft=box.X+(!compact?87:spotify.Cover!=null?8:16);
         float controlsLeft=box.Right-84;
         coverArea=previewCoverArea=previewRailArea=RectangleF.Empty;
+        shownRow=otherRow=otherSeekArea=previewRingArea=otherRingArea=RectangleF.Empty;
         bool showSeek=Environment.TickCount64<seekUntil;
         bool showVolume=showSeek||Environment.TickCount64<spotifyVolumeUntil;
-        if(showSeek)DrawSeek(g,new(titleLeft+(spotify.Cover!=null&&ExpandedPlayer?SpotifyArtworkGap+36:0),box.Y,controlsLeft-titleLeft-5-(spotify.Cover!=null&&ExpandedPlayer?SpotifyArtworkGap+36:0),box.Height),ink,green);
+        if(showSeek)DrawSeek(g,new(titleLeft+(spotify.Cover!=null&&detailed?SpotifyArtworkGap+36:0),box.Y,controlsLeft-titleLeft-5-(spotify.Cover!=null&&detailed?SpotifyArtworkGap+36:0),box.Height),ink,green);
         else if(showVolume)DrawSpotifyVolume(g,new(titleLeft,box.Y,controlsLeft-titleLeft-5,box.Height),ink,green);
-        if(showSeek&&ExpandedPlayer&&spotify.Cover is {} small1){
+        if(showSeek&&detailed&&spotify.Cover is {} small1){
             coverArea=new(titleLeft+SpotifyArtworkGap,box.Y+7,28,28);
             g.DrawImage(small1,coverArea);
         }
-        if(!showVolume&&ExpandedPlayer){
+        if(!showVolume&&detailed){
             if(spotify.Cover is { } thumbnail){
                 titleLeft+=SpotifyArtworkGap;
                 var art=new RectangleF(titleLeft,box.Y+7,28,28);
@@ -100,7 +113,7 @@ internal sealed partial class DesktopBar {
                 titleLeft+=36;
             }
             float textWidth=controlsLeft-titleLeft-5;
-            var titleArea=new RectangleF(titleLeft,box.Y+6,textWidth,18);
+            var titleArea=new RectangleF(titleLeft,box.Y+(string.IsNullOrWhiteSpace(spotify.State.Artist)?12:6),textWidth,18);
             if(!PrepareMarquee(g,spotify.State.Title,titleArea,ink))DrawText(g,spotify.State.Title,bold,ink,titleArea);
             DrawText(g,spotify.State.Artist,small,pale,new(titleLeft,box.Y+21,textWidth,16));
         }else if(!showVolume){
@@ -108,12 +121,12 @@ internal sealed partial class DesktopBar {
             DrawText(g,label,body,ink,new(titleLeft,box.Y,controlsLeft-titleLeft-4,box.Height));
         }
         var timeline=spotify.Timeline();
-        if(ExpandedPlayer && !showVolume && !cover && timeline is {} playback){
+        if(detailed && !showVolume && !cover && timeline is {} playback){
             float progress=playback.Fraction;
             float length=controlsLeft-titleLeft-6;
             var rail=new RectangleF(titleLeft,box.Bottom-5,length,2);
             Fill(g,rail,1,Alpha(ink,55));
-            if(progress>0)Fill(g,new(rail.X,rail.Y,Math.Max(1,length*progress),2),1,green);
+            if(progress>0)Fill(g,new(rail.X,rail.Y,Math.Max(1,length*progress),2),1,relief==null&&spotify.YouTube?spotify.Tint:green);
         }
         string[] commands=["Anterior","Reproduzir ou pausar","Próxima"];
         for(int i=0;i<3;i++){
@@ -124,11 +137,19 @@ internal sealed partial class DesktopBar {
             float x=control.X+12.5f,centerY=control.Y+16;
             if(i==1){
                 float radius=pressed==commands[i]?10:focus?12:11;
-                using var button=new SolidBrush(focus?Color.White:green);
-                g.FillEllipse(button,x-radius,centerY-radius,2*radius,2*radius);
-            }else if(focus)Fill(g,new(x-10,centerY-10,20,20),10,Alpha(green,48));
+                var disc=new RectangleF(x-radius,centerY-radius,2*radius,2*radius);
+                // No relevo o play é um botão saltado, que afunda ao clicar.
+                if(relief!=null){
+                    if(focus||pressed==commands[i])relief.Inset(g,disc,radius);else relief.Raised(g,disc,radius,1.6f);
+                }else{
+                    using var button=new SolidBrush(focus?Color.White:green);
+                    g.FillEllipse(button,disc);
+                }
+            }else if(focus){
+                if(relief!=null)relief.Inset(g,new(x-10,centerY-10,20,20),10);else Fill(g,new(x-10,centerY-10,20,20),10,Alpha(green,48));
+            }
             if(pressed==commands[i])centerY+=1;
-            using var glyph=new SolidBrush(i==1?(light&&!focus?Color.White:Color.FromArgb(15,42,48)):focus?green:enabled?ink:Alpha(ink,110));
+            using var glyph=new SolidBrush(i==1?(relief!=null?green:light&&!focus?Color.White:Color.FromArgb(15,42,48)):focus?green:enabled?ink:Alpha(ink,110));
             if(i==1&&spotify.State.Playing){
                 g.FillRectangle(glyph,x-4,centerY-5,3,10);
                 g.FillRectangle(glyph,x+1,centerY-5,3,10);
@@ -141,59 +162,21 @@ internal sealed partial class DesktopBar {
             if(enabled)hits.Add(new(control,commands[i],()=>_=RefreshMedia(commands[index]),IsMedia:true));
 
         }
-        if(!cover||!spotify.State.Ready)return;
-        var preview=new RectangleF(box.X,box.Bottom+8+6*(1-CoverProgress()),box.Width,108);
-        var bridge=RectangleF.FromLTRB(box.X,box.Bottom,box.Right,preview.Bottom);
+        if(!cover||(!spotify.State.Ready&&!spotify.Dual&&!spotify.HasMusicApp))return;
+        // O card aberto é mais largo que o da barra: centralizado nele, sem sair da janela.
+        float wide=Math.Min(DualWidth,g.VisibleClipBounds.Right-4);
+        float edge=Math.Clamp(box.X+(box.Width-wide)/2,2,Math.Max(2,g.VisibleClipBounds.Right-wide-2));
+        var preview=new RectangleF(edge,box.Bottom+8,wide,spotify.Dual?DualHeight:SingleHeight);
+        var bridge=RectangleF.FromLTRB(Math.Min(box.X,preview.X),box.Bottom,Math.Max(box.Right,preview.Right),preview.Bottom);
         hits.Add(new(bridge,"Spotify",null,IsMedia:true));
         using(var transparent=new SolidBrush(Color.FromArgb(1,24,39,59)))
             g.FillRectangle(transparent,bridge);
         var style=current.Overrides.GetValueOrDefault("Spotify")??Finish.From(current);
         var bg=SafeColor(style.Color,Color.FromArgb(26,42,63));
-        if(style.Style!=0)DrawGlass(g,preview,16,bg,(float)style.Opacity,190,style.Style==2);
-        else{
-            Fill(g,preview,16,Color.FromArgb(247,bg));
-            Stroke(g,RectangleF.Inflate(preview,-.5f,-.5f),16,Color.FromArgb(100,118,155,196));
-        }
-        using(var wash=new LinearGradientBrush(preview,Alpha(spotify.Tint,68),Alpha(spotify.Tint,0),0f))
-        using(var mask=Rounded(RectangleF.Inflate(preview,-1,-1),15))g.FillPath(wash,mask);
-        if(timeline is {} time){
-            float railY=preview.Bottom-14;
-            previewRailArea=new(preview.X,railY-12,preview.Width,24);
-            var rail=new RectangleF(preview.X+47,railY-1.5f,preview.Width-94,3);
-            Fill(g,rail,1.5f,Alpha(ink,45));
-            if(time.Fraction>0)Fill(g,new(rail.X,rail.Y,Math.Max(3,rail.Width*time.Fraction),3),1.5f,green);
-            DrawText(g,Stamp(time.Position),small,ink,new(preview.X+6,railY-8,40,16),true);
-            DrawText(g,Stamp(time.Duration),small,ink,new(preview.Right-46,railY-8,40,16),true);
-        }
-        float textLeft=preview.X+14;
-        if(spotify.Cover is { } artwork){
-            const float artSize=72;
-            var art=new RectangleF(preview.X+12,preview.Y+12,artSize,artSize);
-            previewCoverArea=art;
-            g.DrawImage(artwork,art);
-            textLeft=art.Right+12;
-        }
-        float previewTextWidth=preview.Right-textLeft-14;
-        var track=spotify.State;
-        bool hasAlbum=!string.IsNullOrWhiteSpace(track.Album) &&
-            !string.Equals(track.Artist,track.Album,StringComparison.OrdinalIgnoreCase);
-        if(g.MeasureString(track.Title,coverTitle,1000,left).Width>previewTextWidth){
-            using var wrap=new StringFormat(left){FormatFlags=StringFormatFlags.LineLimit,LineAlignment=StringAlignment.Near};
-            float start=preview.Y+(hasAlbum?8:16);
-            using var titleBrush=new SolidBrush(ink);
-            g.DrawString(track.Title,coverTitle,titleBrush,new RectangleF(textLeft,start,previewTextWidth,40),wrap);
-            DrawText(g,track.Artist,body,pale,new(textLeft,start+41,previewTextWidth,19));
-            if(hasAlbum)DrawText(g,track.Album,small,Alpha(ink,180),new(textLeft,start+59,previewTextWidth,17));
-            return;
-        }
-        float y=preview.Y+(hasAlbum?15:24);
-        DrawText(g,spotify.State.Title,coverTitle,ink,new(textLeft,y,previewTextWidth,22));
-        DrawText(g,spotify.State.Artist,body,pale,new(textLeft,y+22,previewTextWidth,19));
-        if(hasAlbum)DrawText(g,spotify.State.Album,small,Alpha(ink,175),new(textLeft,y+41,previewTextWidth,17));
+        FadeIn(g,preview,sheet=>{
+            if(relief!=null)relief.Plate(sheet,preview,24,14);
+            else DrawDualPanel(sheet,preview,bg,current.VidroMusica,current.TransparenciaMusica);
+            DrawDualRows(sheet,preview,ink,pale);
+        });
     }
 }
-
-
-
-
-

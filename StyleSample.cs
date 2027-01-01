@@ -28,13 +28,16 @@ internal sealed class StyleSample : Control {
         g.ScaleTransform(scale,scale);
         using var font=new Font("Segoe UI",13,FontStyle.Bold,GraphicsUnit.Pixel);
         using var format=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center};
-        using var ink=new SolidBrush(DesktopBar.Legible(ColorTranslator.FromHtml(model.Fundo),ColorTranslator.FromHtml(model.Texto)));
+        var relief=Relief.Of(model);
+        using var ink=new SolidBrush(relief?.Ink??DesktopBar.Legible(ColorTranslator.FromHtml(model.Fundo),ColorTranslator.FromHtml(model.Texto)));
+        // No relevo os blocos ficam sobre uma placa só, como na barra.
+        relief?.Plate(g,new(-6,-6,full+12,54),27);
         var background=ColorTranslator.FromHtml(model.Fundo);
         void Draw(float start,float width,string title){
             var rect=new RectangleF(start,0,width,42);
             DesktopBar.DrawSurface(g,rect,background,model,shadows);
             rect.Offset(0,-1);g.DrawString(title,font,ink,rect,format);
         }
-        Draw(0,146,"Painel Desktop");Draw(146+gap,116,model.Cristal?"Vidro cristal":model.ModoVidro?"Vidro":"Clássico");
+        Draw(0,146,"Painel Desktop");Draw(146+gap,116,relief!=null?"Relevo":model.Cristal?"Vidro cristal":model.ModoVidro?"Vidro":"Clássico");
     }
 }

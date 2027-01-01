@@ -1,12 +1,12 @@
 using System.Drawing.Drawing2D;
 internal static class MenuArt {
-    public static void Ribbon(Graphics g,float x,float y,float w){
+    public static void Ribbon(Graphics g,float x,float y,float w,float strength=1){
         var state=g.Save();
         g.SmoothingMode=SmoothingMode.AntiAlias;
         using var colors=new LinearGradientBrush(new RectangleF(x,y-25,w,50),Color.Transparent,Color.Transparent,0f){
             InterpolationColors=new ColorBlend{
                 Positions=[0,.23f,.51f,.76f,1],
-                Colors=[Color.Transparent,Color.FromArgb(110,100,170,255),Color.FromArgb(192,105,241,226),Color.FromArgb(160,171,138,255),Color.Transparent]
+                Colors=[Color.Transparent,Color.FromArgb((int)(110*strength),100,170,255),Color.FromArgb((int)(192*strength),105,241,226),Color.FromArgb((int)(160*strength),171,138,255),Color.Transparent]
             }};
         using var pen=new Pen(colors,1.15f);
         for(int i=0;i<12;i++){

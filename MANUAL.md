@@ -2,6 +2,23 @@
 
 Extraia o ZIP inteiro em uma pasta com permissão de escrita. Use Windows 11 x64 com .NET Desktop Runtime 10 x64. Execute PainelDesktop.exe. Se já houver uma instância aberta, use o ícone na bandeja do Windows. Para sair, clique com o botão direito e escolha Fechar painel.
 
+## Novidades da 1.3 (beta)
+
+**Temas em relevo.** Em Temas, escolha um dos 13 estilos em relevo ou volte ao visual anterior.
+
+**Volume.** Clique no volume da barra. Gire o botão com a roda, arrastando em volta ou pelas setas. Em **Aplicativos**, cada programa que usa som tem sua barra: arraste, use a roda ou clique no ícone para silenciar. Aparecem até 5 programas, conforme o espaço na tela.
+
+**Microfone.** A aba Microfone troca o microfone padrão do Windows. O botão ao lado silencia todos os microfones ligados e depois religa os que ele calou. O painel não grava nem ouve o áudio.
+
+**Música e vídeo.** Com **YouTube no card** ligado (Geral), o card também controla o vídeo do navegador. Quando há música e vídeo, passe o mouse para ver os dois e clique na linha para levá-la ao card. Em Menus → Música, escolha Clássico, Vidro ou Vidro cristal.
+
+**Ícones.** Em Aparência, escolha texto ou ícone para CPU e GPU e ligue ou desligue o brilho.
+
+**Memória.** Pare o mouse no bloco de memória para ver os 5 programas que mais estão usando.
+
+**Alerta de temperatura.** Em Geral, ligue e escolha os limites. O bloco acende em vermelho após 10 segundos no limite e apaga 3 °C abaixo dele. O aviso do Windows é opcional.
+
+**Proteção OLED.** Em Geral. A cada 3 minutos a barra se desloca poucos pixels e, após 3 minutos sem mouse e teclado, some até você mexer neles. Controle de videogame não conta. Vem desligada.
 ## Personalizar
 Dê dois cliques no ícone da bandeja. Ctrl+K pesquisa as seções, inclusive sem acentos. Enter abre o primeiro resultado e Esc limpa a busca. Em Geral, configure a inicialização com o Windows e os gráficos de CPU e GPU. Em Painéis, selecione uma linha para mudar sua ordem ou use o interruptor para ocultá-la.
 
