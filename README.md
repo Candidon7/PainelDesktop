@@ -10,6 +10,10 @@ Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e
 
 **[Baixar para Windows x64](https://github.com/Candidon7/PainelDesktop/releases/latest/download/PainelDesktop-Windows-x64.zip)** · [Manual](MANUAL.md) · [Versões](https://github.com/Candidon7/PainelDesktop/releases)
 
+## Beta da 1.3 disponível
+
+Quer testar antes? A [1.3 Beta 3](https://github.com/Candidon7/PainelDesktop/releases/tag/v1.3.0-beta.3) traz temas em relevo, volume de cada aplicativo com três gráficos, Spotify, Deezer e navegador no mesmo card e alerta de temperatura. É uma versão de teste; a oficial sai na segunda, 04/01.
+
 ![Barra de jogos, CPU, GPU, RAM e rede com dados de exemplo](imagens/barra.png)
 
 ## Requisitos
