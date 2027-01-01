@@ -14,21 +14,92 @@ internal sealed partial class DesktopBar {
     RectangleF waveBox;
     Point layerPosition;
     void RenderPeaks(){
-        if(waveBox.IsEmpty||IsDisposed||!IsHandleCreated||!spotify.State.Playing)return;
+        UpdateCardSound();
+        // Com o espectro ligado, quem redesenha é o relógio dele.
+        if(cardFrames!=null||waveBox.IsEmpty||IsDisposed||!IsHandleCreated||!spotify.State.Playing)return;
         PaintWave();
         layer.Present(Handle,layerPosition.X,layerPosition.Y);
     }
-    Color waveInk=green;
+    Color waveInk=green,waveDot=green;
+    // O espectro ouve o som e redesenha uns 30 quadros por segundo, só enquanto a música toca.
+    Espectro? cardSound;
+    System.Windows.Forms.Timer? cardFrames;
+    void UpdateCardSound(){
+        bool wanted=!IsDisposed&&!waveBox.IsEmpty&&current.EstiloCard==2&&spotify.State.Playing;
+        if(wanted&&cardFrames==null){
+            cardSound=new();
+            cardFrames=new(){Interval=30};
+            cardFrames.Tick+=(_,_)=>CardFrame();
+            cardFrames.Start();
+        }else if(!wanted&&cardFrames!=null){
+            cardFrames.Dispose();cardFrames=null;
+            cardSound?.Dispose();cardSound=null;
+        }
+    }
+    void CardFrame(){
+        if(waveBox.IsEmpty||IsDisposed||!IsHandleCreated||!spotify.State.Playing){UpdateCardSound();return;}
+        // Coberta por um jogo ou outra janela, a barra não gasta nada com isso.
+        var center=new Point(layerPosition.X+(int)((waveBox.X+waveBox.Width/2)*ratio),layerPosition.Y+(int)((waveBox.Y+waveBox.Height/2)*ratio));
+        if(WindowFromPoint(center)!=Handle)return;
+        if(!cardSound!.Update(sound.Device??"padrão",sound.Muted))return;
+        PaintWave();
+        layer.Present(Handle,layerPosition.X,layerPosition.Y);
+    }
+    // Gráfico do card: 0 memo de voz, 1 ponteiro, 2 espectro. Clique nele para trocar.
     void PaintWave(){
         using var g=layer.RestoreWave(ratio);
         float low=peaks.Min(),range=Math.Max(.12f,peaks.Max()-low);
-        using var pen=new Pen(waveInk,1.4f){StartCap=LineCap.Round,EndCap=LineCap.Round};
-        for(int i=0;i<peaks.Length;i++){
-            float peak=Math.Clamp(peaks[i],0,1);
-            float half=spotify.State.Playing ? .45f+3.5f*peak+4*(peak-low)/range : .45f;
-            float x=waveBox.X+2+i*20.8f/(peaks.Length-1),y=waveBox.Y+11;
-            g.DrawLine(pen,x,y-half,x,y+half);
+        bool playing=spotify.State.Playing;
+        // A variação pesa mais que o volume, para o desenho dançar com a música.
+        float Force(int i)=>playing?Math.Clamp(Math.Clamp(peaks[i],0,1)*.35f+(peaks[i]-low)/range*.65f,0,1):0;
+        var box=waveBox;
+        int last=peaks.Length-1;
+        float middle=box.Y+box.Height/2;
+        if(current.EstiloCard==1){
+            // Ponteiro, como nos aparelhos de som antigos.
+            var frame=RectangleF.Inflate(box,-1,-1);
+            using(var outline=Rounded(frame,8))
+            using(var edge=new Pen(Color.FromArgb(160,waveInk),1.2f))g.DrawPath(edge,outline);
+            float px=frame.X+frame.Width/2,py=frame.Bottom-5,radius=frame.Height-10;
+            using(var scale=new Pen(Color.FromArgb(130,waveInk),1.6f))g.DrawArc(scale,px-radius,py-radius,2*radius,2*radius,220,72);
+            using(var hot=new Pen(waveDot,2.2f))g.DrawArc(hot,px-radius,py-radius,2*radius,2*radius,292,28);
+            float angle=(-50+100*(Force(last)*.6f+Force(last-1)*.3f+Force(last-2)*.1f))*MathF.PI/180;
+            using(var pointer=new Pen(waveInk,1.7f){StartCap=LineCap.Round,EndCap=LineCap.Round})
+                g.DrawLine(pointer,px,py,px+MathF.Sin(angle)*(radius+1),py-MathF.Cos(angle)*(radius+1));
+            using var pivot=new SolidBrush(waveInk);
+            g.FillEllipse(pivot,px-2.4f,py-2.4f,4.8f,4.8f);
+        }else if(current.EstiloCard==2){
+            // Espectro: barrinhas em pé pelas frequências do som, com a mais forte em destaque.
+            int count=Math.Min(13,(int)(box.Width/4));
+            float step=box.Width/count,floor=box.Bottom-3;
+            Span<float> value=stackalloc float[count];
+            int best=0;
+            for(int i=0;i<count;i++){
+                value[i]=cardSound?.Top(i*44/count,(i+1)*44/count)??0;
+                if(value[i]>value[best])best=i;
+            }
+            for(int i=0;i<count;i++){
+                float x=box.X+i*step+step/2;
+                using var pen=new Pen(i==best&&value[i]>.05f?waveDot:waveInk,step*.56f){StartCap=LineCap.Round,EndCap=LineCap.Round};
+                g.DrawLine(pen,x,floor-Math.Max(.3f,value[i]*(box.Height-6)),x,floor);
+            }
+        }else{            // Memo de voz: o que já tocou vai sumindo para a esquerda, com o pontinho no agora.
+            int count=Math.Min(peaks.Length,(int)((box.Width-7)/2.7f));
+            float right=box.Right-6.5f;
+            for(int i=0;i<count;i++){
+                float half=Math.Max(.6f,Force(last-i)*(box.Height/2-1.5f)),age=i/(float)count;
+                using var pen=new Pen(Color.FromArgb((int)(255-180*age*age),waveInk),1.6f){StartCap=LineCap.Round,EndCap=LineCap.Round};
+                g.DrawLine(pen,right-i*2.7f,middle-half,right-i*2.7f,middle+half);
+            }
+            using var dot=new SolidBrush(waveDot);
+            g.FillEllipse(dot,box.Right-4.4f,middle-2,4,4);
         }
+    }
+    void CycleCardGraph(){
+        current.EstiloCard=saved.EstiloCard=(current.EstiloCard+1)%3;
+        try{Store.Save(saved);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){Support.Record(Support.Area.Preferencias,e);}
+        Render();
     }
     // Abre o app de música do card, ou o da outra linha.
     void OpenSpotify()=>OpenApp(spotify.Service);
@@ -73,14 +144,15 @@ internal sealed partial class DesktopBar {
         bool light=ink.GetBrightness()<.4f;
         var relief=Relief.Of(current);
         var pale=relief?.Muted??(light?Color.FromArgb(27,67,100):DesktopBar.pale);
-        var green=waveInk=relief!=null?relief.Accent:spotify.Browser?(light?Color.FromArgb(38,38,38):Color.FromArgb(244,246,248)):light?Color.FromArgb(9,89,61):DesktopBar.green;
+        var green=waveDot=relief!=null?relief.Accent:spotify.Browser?(light?Color.FromArgb(38,38,38):Color.FromArgb(244,246,248)):light?Color.FromArgb(9,89,61):DesktopBar.green;
+        waveInk=ink;
         float reveal=1-MathF.Pow(1-MediaProgress(artStart),3);
         if(ExpandedPlayer&&spotify.Cover!=null&&!spotify.Browser){
             using var tint=new LinearGradientBrush(box,Alpha(spotify.Tint,(int)(55*reveal)),Color.Transparent,0f);
             using var mask=Rounded(RectangleF.Inflate(box,-1,-1),20);
             g.FillPath(tint,mask);
         }
-        // Tocando, a palavra e as barrinhas somem para o nome da música caber; a capa abre o Spotify.
+        // Tocando, a palavra some para o nome da música caber; as barrinhas ficam ao lado da capa.
         // Em vídeo não há "Vídeo ·····": capa e nome ficam no lugar, tocando ou pausado.
         bool detailed=ExpandedPlayer||(spotify.Browser&&spotify.State.Ready);
         bool compact=detailed&&(spotify.Cover!=null||spotify.Browser);
@@ -111,6 +183,7 @@ internal sealed partial class DesktopBar {
                 art.Inflate(-3*(1-reveal),-3*(1-reveal));
                 g.DrawImage(thumbnail,art);
                 titleLeft+=36;
+                if(ExpandedPlayer&&!spotify.Browser){waveBox=new(titleLeft-4,box.Y+6,52,30);titleLeft+=50;}
             }
             float textWidth=controlsLeft-titleLeft-5;
             var titleArea=new RectangleF(titleLeft,box.Y+(string.IsNullOrWhiteSpace(spotify.State.Artist)?12:6),textWidth,18);
@@ -120,6 +193,7 @@ internal sealed partial class DesktopBar {
             string label=spotify.State.Ready?spotify.State.Title:startingPlayback?"Iniciando…":"Reproduzir";
             DrawText(g,label,body,ink,new(titleLeft,box.Y,controlsLeft-titleLeft-4,box.Height));
         }
+        if(!waveBox.IsEmpty&&!showVolume&&!spotify.Browser)hits.Add(new(waveBox,"Trocar o estilo do gráfico",CycleCardGraph,IsMedia:true));
         var timeline=spotify.Timeline();
         if(detailed && !showVolume && !cover && timeline is {} playback){
             float progress=playback.Fraction;

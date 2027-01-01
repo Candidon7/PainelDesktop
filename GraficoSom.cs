@@ -138,6 +138,9 @@ internal sealed class Espectro : IDisposable {
     float reference=-24;
     internal float OutputLevel=>listener.Level;
 
+    // A barra mais alta de uma faixa, de 0 a 1.
+    internal float Top(int from,int to){float top=0;for(int i=from;i<to&&i<Bars;i++)top=Math.Max(top,level[i]);return top;}
+
     // 0 quando está em silêncio; 1 quando há som de verdade.
     internal float Activity=>Math.Min(1,level.Max()*3);
 

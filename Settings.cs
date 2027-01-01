@@ -21,6 +21,8 @@ internal sealed class Settings {
     public bool GraficosAoPassar {get;set;}=true;
     public bool FixarNaAreaDeTrabalho {get;set;}
     public bool LuzDaCapa {get;set;}=true;
+    // Gráfico do card de música: 0 memo de voz, 1 ponteiro, 2 espectro.
+    public int EstiloCard {get;set;}=2;
     public bool NavegadorNoCard {get;set;}=true;
     public bool ProtecaoOled {get;set;}
     public int VidroMusica {get;set;}=2;

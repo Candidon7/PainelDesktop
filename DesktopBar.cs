@@ -49,7 +49,7 @@ internal sealed partial class DesktopBar : Form {
     readonly List<RectangleF> blocks=new();
     int hotBlock=-1;
     long hoverStart,coverStart,coverExit;
-    readonly float[] peaks=new float[8];
+    readonly float[] peaks=new float[18];
     float ratio=1;
     DateTime nextMedia=DateTime.MinValue;
     SettingsForm? settingsWindow;
@@ -136,7 +136,7 @@ internal sealed partial class DesktopBar : Form {
             PresentSettings(window);return;
         }
         var dialog=new SettingsForm(saved,Apply,s=>{
-            Store.Save(s);saved=s;Apply(s);
+            s.EstiloCard=saved.EstiloCard;Store.Save(s);saved=s;Apply(s);
         });
         settingsWindow=dialog;
         dialog.FormClosed+=(_,_)=>{
@@ -465,6 +465,7 @@ internal sealed partial class DesktopBar : Form {
         }
         layerPosition=new((int)Math.Round(x),top);
 
+        UpdateCardSound();
         if(!waveBox.IsEmpty){
             layer.CaptureWave(waveBox,ratio);
             PaintWave();
