@@ -212,7 +212,7 @@ internal sealed class SoundPanel : Form {
     readonly Action changed;
     readonly VolumeSlider slider=new(){Dock=DockStyle.Fill};
     readonly Label percent=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleRight};
-    readonly RoundedButton mute=new(){Dock=DockStyle.Fill};
+    readonly MuteSoundButton mute=new();
     readonly SoundOutputList outputs=new(){Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,DisplayMember="Name"};
     readonly SoundOutputList microphones=new(){Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,DisplayMember="Name",Visible=false};
     // As duas listas ocupam o mesmo lugar; a aba escolhe qual aparece.
@@ -317,11 +317,9 @@ internal sealed class SoundPanel : Form {
         percent.Dock=DockStyle.None;percent.Font=new Font("Segoe UI Light",34F);percent.ForeColor=ForeColor;
         percent.BackColor=Color.Transparent;percent.TextAlign=ContentAlignment.BottomLeft;percent.Bounds=new(D(170),D(10),D(210),D(70));
         var caption=new Label{Text="Volume do sistema",BackColor=Color.Transparent,Bounds=new(D(176),D(82),D(200),D(22))};
-        mute.Dock=DockStyle.None;mute.AccessibleName="Silenciar ou reativar o som";
-        mute.BackColor=Color.FromArgb(29,47,69);mute.ForeColor=ForeColor;mute.Bounds=new(D(178),D(110),D(52),D(34));
-        mute.Font=new Font("Segoe MDL2 Assets",13F);
-        // Recorta os cantos: sobre um fundo transparente eles sairiam pretos.
-        using(var corners=RoundedButton.Rounded(new Rectangle(0,0,mute.Width-1,mute.Height-1),8))mute.Region=new Region(corners);
+        mute.AccessibleName="Silenciar ou reativar o som";
+        // A caixa desenhada fica no mesmo lugar de antes; a folga em volta é para a sombra dos temas em relevo.
+        mute.Bounds=new(D(170),D(104),D(68),D(48));
         volume.Controls.AddRange([slider,percent,caption,mute]);layout.Controls.Add(volume,0,1);
         layout.Controls.Add(new Label{BackColor=Color.Transparent,Text="Aplicativos",Dock=DockStyle.Fill,Margin=new Padding(4,0,4,0),TextAlign=ContentAlignment.MiddleLeft,Font=new Font(Font,FontStyle.Bold)},0,2);
         apps.VolumeChanged=mixer.SetVolume;apps.MuteChanged=mixer.SetMute;
@@ -481,7 +479,7 @@ internal sealed class SoundPanel : Form {
     internal void SetTint(Color tint,Color ink){
         paint=new(tint,ink);BackColor=tint;ForeColor=ink;
         slider.Paint2=paint;percent.ForeColor=ink;apps.Paint2=paint;apps.ForeColor=ink;
-        mute.BackColor=paint.Tone(.1f);mute.ForeColor=ink;
+        mute.Paint2=paint;mute.Invalidate();
         outputs.BackColor=microphones.BackColor=tint;outputs.ForeColor=microphones.ForeColor=ink;
         tabs.Paint2=paint;tabs.ForeColor=ink;
         outputs.ThumbColor=microphones.ThumbColor=paint.Accent;
@@ -490,7 +488,7 @@ internal sealed class SoundPanel : Form {
     internal void SetRelief(Relief skin){
         relief=skin;BackColor=skin.Base;ForeColor=skin.Ink;
         slider.Skin=skin;percent.ForeColor=skin.Ink;apps.Skin=skin;apps.ForeColor=skin.Ink;
-        mute.Region=null;mute.BackColor=skin.Sunken;mute.ForeColor=skin.Ink;
+        mute.Skin=skin;mute.Invalidate();
         outputs.BackColor=microphones.BackColor=skin.Base;outputs.ForeColor=microphones.ForeColor=skin.Ink;
         tabs.Skin=skin;tabs.ForeColor=skin.Ink;
         outputs.ThumbColor=microphones.ThumbColor=skin.Accent;
@@ -519,7 +517,7 @@ internal sealed class SoundPanel : Form {
             var state=audio.Read();
             soundDevice=state.Device;soundMuted=state.Muted;
             slider.Enabled=mute.Enabled=state.Device!=null;
-            slider.Value=state.Volume;percent.Text=state.Volume+"%";mute.Text=state.Muted?"\uE74F":"\uE767";
+            slider.Value=state.Volume;percent.Text=state.Volume+"%";mute.Text=state.Muted?"\uE74F":"\uE767";mute.Muted=state.Muted;mute.Invalidate();
             mute.AccessibleName=state.Muted?"Ativar som":"Silenciar";
             if(loadDevices || state.Device!=null && !outputs.Items.Cast<SoundDevice>().Any(d=>d.Id==state.Device)){
                 try{
@@ -737,5 +735,39 @@ internal sealed class VolumeSlider : Control {
         next=Math.Clamp(next,Minimum,Maximum);
         if(next==value)return;
         Value=next;Scroll?.Invoke(this,EventArgs.Empty);
+    }
+}
+
+// O botão de mudo do volume: mesmo desenho do botão do microfone, para os dois ficarem iguais.
+// O fundo é o próprio painel (transparente), então não sobra fio escuro nem canto serrilhado.
+internal sealed class MuteSoundButton : Button {
+    internal Relief? Skin;
+    internal SoundPaint Paint2=SoundPaint.Default;
+    internal bool Muted;
+    public MuteSoundButton(){
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.SupportsTransparentBackColor,true);
+        SetStyle(ControlStyles.Opaque,false);
+        FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Color.Transparent;Cursor=Cursors.Hand;
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        var g=e.Graphics;
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        float k=DeviceDpi/96f;int D(float n)=>(int)Math.Round(n*k);
+        var box=new RectangleF(D(8),D(6),D(52),D(36));
+        if(Skin!=null){
+            if(Muted)Skin.Inset(g,box,D(10),2*k);else Skin.Raised(g,box,D(10),2.2f*k);
+        }else{
+            using var shape=RoundedButton.Rounded(Rectangle.Round(box),D(10));
+            using var brush=new SolidBrush(Paint2.Tone(.1f));
+            g.FillPath(brush,shape);
+        }
+        var ink=!Enabled?Skin?.Muted??Paint2.Quiet:Muted?Color.Salmon:Skin?.Accent??Paint2.Accent;
+        using var glyph=new Font("Segoe MDL2 Assets",14F);
+        TextRenderer.DrawText(g,Text,glyph,Rectangle.Round(box),ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+        if(Focused&&ShowFocusCues){
+            using var ring=RoundedButton.Rounded(Rectangle.Round(box),D(10));
+            using var pen=new Pen(Skin?.Accent??Paint2.Accent,1.5f*k);
+            g.DrawPath(pen,ring);
+        }
     }
 }
