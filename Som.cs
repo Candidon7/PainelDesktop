@@ -270,6 +270,9 @@ internal sealed class SoundPanel : Form {
                 if(!anchor.Contains(pointer) && !slider.Capture && !apps.Capture)clickedOutside=true;
             }else if(clickedOutside || pointerEntered && ++outsideTicks>=20)Close();
         };
+        var overList=new OverList(message=>ListInput(message,Cursor.Position));
+        Shown+=(_,_)=>Application.AddMessageFilter(overList);
+        FormClosed+=(_,_)=>Application.RemoveMessageFilter(overList);
         Shown+=(_,_)=>pointerTimer.Start();
         FormClosed+=(_,_)=>{pointerTimer.Dispose();spectrum.Dispose();mixer.Dispose();graphHint.Dispose();};
         Deactivate+=(_,_)=>Close();
@@ -366,6 +369,8 @@ internal sealed class SoundPanel : Form {
             var rect=Rectangle.Inflate(e.Bounds,-2,-2);
             if(relief!=null){
                 rect=Rectangle.Inflate(e.Bounds,-6,-6);
+                // Com barra de rolagem, o destaque para antes dela.
+                if(list.Items.Count*list.ItemHeight>list.ClientSize.Height)rect.Width-=Px(10);
                 if(active)relief.Raised(g,rect,Px(14),2.2f);
                 else if(e.Index==hoveredOutput)relief.Inset(g,rect,Px(14));
             }else{
@@ -415,6 +420,24 @@ internal sealed class SoundPanel : Form {
     }
     Rectangle screenArea;
     int anchorTop,appLines;
+    // Roda e setas com o mouse em cima da lista valem para ela, seja qual for o controle que recebeu.
+    sealed class OverList(Func<Message,bool> handle):IMessageFilter{
+        public bool PreFilterMessage(ref Message message)=>handle(message);
+    }
+    bool ListInput(Message message,Point pointer){
+        const int keyDown=0x100,wheelMoved=0x20A;
+        if(message.Msg is not (keyDown or wheelMoved)||!Visible)return false;
+        if(!lists.RectangleToScreen(lists.ClientRectangle).Contains(pointer))return false;
+        int delta;
+        if(message.Msg==wheelMoved)delta=(short)(((long)message.WParam>>16)&0xFFFF);
+        else{
+            var key=(Keys)(int)(long)message.WParam;
+            if(key is not (Keys.Up or Keys.Down))return false;
+            delta=key==Keys.Up?SystemInformation.MouseWheelScrollDelta:-SystemInformation.MouseWheelScrollDelta;
+        }
+        (microphones.Visible?microphones:outputs).Roll(delta);
+        return true;
+    }
     // Altura da janela conforme as linhas de aplicativos e as saídas de som.
     void Arrange(){
         int D(int n)=>(int)Math.Round(n*DeviceDpi/96f);
@@ -544,9 +567,39 @@ internal sealed class SoundOutputList : ListBox {
     internal Color ThumbColor=Color.FromArgb(113,237,211);
     VolumeWheel wheel;
     int Rows=>Math.Max(1,ClientSize.Height/Math.Max(1,ItemHeight));
-    protected override void OnMouseWheel(MouseEventArgs e){
-        int last=Math.Max(0,Items.Count-Rows),steps=wheel.Consume(e.Delta)/2;
+    // A barra também se arrasta: sem isto, o clique nela caía no aparelho que está embaixo.
+    bool dragging;
+    float grab;
+    (float Top,float Size) Thumb(){
+        float k=DeviceDpi/96f,height=ClientSize.Height-8*k,size=MathF.Max(36*k,height*Rows/Items.Count);
+        return (4*k+(height-size)*TopIndex/(Items.Count-Rows),size);
+    }
+    void DragTo(int y){
+        float k=DeviceDpi/96f,room=ClientSize.Height-8*k-Thumb().Size;
+        if(room<=0)return;
+        int top=(int)MathF.Round(Math.Clamp((y-grab-4*k)/room,0,1)*(Items.Count-Rows));
+        if(top!=TopIndex){TopIndex=top;Invalidate();}
+    }
+    bool DragBar(ref Message message){
+        const int mouseMove=0x200,leftDown=0x201,leftUp=0x202,doubleClick=0x203,captureLost=0x215;
+        if(message.Msg==captureLost)dragging=false;
+        if(message.Msg is not (mouseMove or leftDown or leftUp or doubleClick))return false;
+        int x=(short)((long)message.LParam&0xFFFF),y=(short)(((long)message.LParam>>16)&0xFFFF);
+        if(message.Msg is leftDown or doubleClick && Items.Count>Rows && x>=ClientSize.Width-24*DeviceDpi/96f){
+            var (top,size)=Thumb();
+            dragging=true;grab=y>=top&&y<=top+size?y-top:size/2;
+            Capture=true;DragTo(y);return true;
+        }
+        if(!dragging)return false;
+        if(message.Msg==mouseMove)DragTo(y);else{dragging=false;Capture=false;}
+        return true;
+    }
+    internal void Roll(int delta){
+        int last=Math.Max(0,Items.Count-Rows),steps=wheel.Consume(delta)/2;
         if(last>0&&steps!=0){TopIndex=Math.Clamp(TopIndex-steps,0,last);Invalidate();}
+    }
+    protected override void OnMouseWheel(MouseEventArgs e){
+        Roll(e.Delta);
         if(e is HandledMouseEventArgs handled)handled.Handled=true;
     }
     [DllImport("user32",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(nint window,int index);
@@ -572,12 +625,13 @@ internal sealed class SoundOutputList : ListBox {
             base.OnDrawItem(new DrawItemEventArgs(e.Graphics,Font,bounds,i,state,ForeColor,BackColor));
         }
         if(Items.Count>Rows){
-            float k=DeviceDpi/96f,height=ClientSize.Height-8*k;
-            float size=height*Rows/Items.Count,top=4*k+(height-size)*TopIndex/(Items.Count-Rows);
+            float k=DeviceDpi/96f,wide=10*k,x=ClientSize.Width-7*k;
+            var (top,size)=Thumb();
             e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var pen=new Pen(ThumbColor,4*k){StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round};
-            float x=ClientSize.Width-3*k;
-            e.Graphics.DrawLine(pen,x,top+2*k,x,top+size-2*k);
+            using var rail=new Pen(Color.FromArgb(45,ThumbColor),wide){StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round};
+            e.Graphics.DrawLine(rail,x,4*k+wide/2,x,ClientSize.Height-4*k-wide/2);
+            using var pen=new Pen(ThumbColor,wide){StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round};
+            e.Graphics.DrawLine(pen,x,top+wide/2,x,top+size-wide/2);
         }
     }
 
@@ -593,6 +647,9 @@ internal sealed class SoundOutputList : ListBox {
             nint style=GetWindowLongPtr(message.HWnd,-16);
             if((style&0x200000)!=0)SetWindowLongPtr(message.HWnd,-16,style&~(nint)0x200000);
         }
+        // O Windows ainda reserva a ponta direita para a barra dele, escondida: sem isto o clique nunca chega à nossa.
+        if(message.Msg==0x84){message.Result=1;return;}
+        if(DragBar(ref message))return;
         base.WndProc(ref message);
         if(message.Msg is verticalScroll or updateUiState or mouseWheel)Invalidate();
     }
