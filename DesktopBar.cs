@@ -204,8 +204,12 @@ internal sealed partial class DesktopBar : Form {
                     if(IsDisposed)return;
                     nextMedia=DateTime.MinValue;
                     if(!mediaBusy && !spotify.HasSession)_=RefreshMedia();
-                    if(!await Confirm(18) && !IsDisposed)
-                        tips.Show("O Spotify não confirmou o comando. Confira a fila e a saída de áudio.",this,PointToClient(Cursor.Position)+new Size(0,22),3000);
+                    if(!await Confirm(18) && !IsDisposed){
+                        // Spotify fechado e o play não chegou nele: abre o programa em vez de só avisar.
+                        bool closed=play && !spotify.HasSession;
+                        if(closed)OpenSpotify();
+                        tips.Show(closed?"Abri o Spotify. Dê o play por lá.":"O Spotify não confirmou o comando. Confira a fila e a saída de áudio.",this,PointToClient(Cursor.Position)+new Size(0,22),3000);
+                    }
                 }
                 if(IsDisposed)return;
                 startingPlayback=false;

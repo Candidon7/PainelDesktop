@@ -106,8 +106,9 @@ internal sealed partial class DesktopBar {
     void OpenApp(string name){
         var app=name!="Deezer"?"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
             :spotify.MusicId.Contains("Deezer",StringComparison.OrdinalIgnoreCase)?spotify.MusicId:"com.deezer.deezer-desktop";
+        var site=name=="Deezer"||name=="Apple Music"?null:SpotifyLibrary.SiteApp;
         try{
-            Process.Start(new ProcessStartInfo(@"shell:AppsFolder\"+app){UseShellExecute=true})?.Dispose();
+            Process.Start(new ProcessStartInfo(site??@"shell:AppsFolder\"+app){UseShellExecute=true})?.Dispose();
         }catch(System.ComponentModel.Win32Exception e){MessageBox.Show(e.Message,"Abrir "+name);}
     }
 

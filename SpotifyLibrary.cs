@@ -4,6 +4,12 @@ using System.Text.Json;
 internal static class SpotifyLibrary {
     static readonly string aliases=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps");
     static readonly string cli=Path.Combine(aliases,"spotify_cli.exe");
+    // Spotify baixado do site: não tem o pacote da Loja, só o programa na pasta do usuário.
+    public static string? SiteApp{get{
+        var exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Spotify","Spotify.exe");
+        var store=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Packages","SpotifyAB.SpotifyMusic_zpdnekdrzrea0");
+        return File.Exists(exe)&&!Directory.Exists(store)?exe:null;
+    }}
     static async Task<string?> Run(params string[] args){
         try{
             var start=new ProcessStartInfo(cli){UseShellExecute=false,CreateNoWindow=true,
