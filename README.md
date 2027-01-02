@@ -12,7 +12,7 @@ Painéis personalizáveis para Windows 11. Acompanhe CPU, GPU, memória, disco e
 
 ## Beta da 1.3 disponível
 
-Quer testar antes? A [1.3 Beta 5](https://github.com/Candidon7/PainelDesktop/releases/tag/v1.3.0-beta.5) traz temas em relevo, volume de cada aplicativo com três gráficos, Spotify, Deezer e navegador no mesmo card e alerta de temperatura. É uma versão de teste; a oficial sai na segunda, 04/01.
+Quer testar antes? A [1.3 Beta 6](https://github.com/Candidon7/PainelDesktop/releases/tag/v1.3.0-beta.6) traz temas em relevo, volume de cada aplicativo com três gráficos, Spotify, Deezer e navegador no mesmo card e alerta de temperatura. É uma versão de teste; a oficial sai na segunda, 04/01.
 
 ![Barra de jogos, CPU, GPU, RAM e rede com dados de exemplo](imagens/barra.png)
 
