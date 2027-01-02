@@ -374,6 +374,7 @@ internal sealed class SoundPanel : Form {
                 if(active)relief.Raised(g,rect,Px(14),2.2f);
                 else if(e.Index==hoveredOutput)relief.Inset(g,rect,Px(14));
             }else{
+                if(list.Items.Count*list.ItemHeight>list.ClientSize.Height)rect.Width-=Px(14);
                 using var row=RoundedButton.Rounded(rect,Px(14));
                 using var fill=new System.Drawing.Drawing2D.LinearGradientBrush(rect,paint.Tone(active?.22f:.1f),paint.Tone(active?.14f:.07f),0f);
                 if(active||e.Index==hoveredOutput)g.FillPath(fill,row);
@@ -406,9 +407,9 @@ internal sealed class SoundPanel : Form {
         RefreshSound(true);
         RefreshMics();
         // Cabe na tela: primeiro as linhas dos programas (até 5), guardando ao menos 3 saídas.
-        screenArea=Screen.FromRectangle(anchor).WorkingArea;anchorTop=anchor.Top;
+        screenArea=Screen.FromRectangle(anchor).WorkingArea;anchorTop=anchor.Top;anchorBottom=anchor.Bottom;
         int devicesKept=Math.Clamp(outputs.Items.Count,1,3)*D(52);
-        int limit=Math.Clamp((screenArea.Height-D(24)-D(314)-devicesKept-D(30))/D(AppVolumeList.RowHeight),0,5);
+        int limit=Math.Clamp((Room-D(314)-devicesKept-D(30))/D(AppVolumeList.RowHeight),0,5);
         appLines=apps.Start(mixer.Apps,limit);
         Arrange();
         SizeChanged+=(_,_)=>{
@@ -419,7 +420,9 @@ internal sealed class SoundPanel : Form {
         Region=new Region(initial);
     }
     Rectangle screenArea;
-    int anchorTop,appLines;
+    int anchorTop,anchorBottom,appLines;
+    // Espaço livre abaixo ou acima do botão: a janela não pode cobrir a barra.
+    int Room=>Math.Max(screenArea.Bottom-anchorBottom,anchorTop-screenArea.Top)-(int)Math.Round(12*DeviceDpi/96f);
     // Roda e setas com o mouse em cima da lista valem para ela, seja qual for o controle que recebeu.
     sealed class OverList(Func<Message,bool> handle):IMessageFilter{
         public bool PreFilterMessage(ref Message message)=>handle(message);
@@ -446,7 +449,7 @@ internal sealed class SoundPanel : Form {
         layout.RowStyles[3].Height=appLines*D(AppVolumeList.RowHeight);
         // As duas abas têm a mesma altura: vale a maior lista, e a outra fica com folga ou rola.
         int rows=Math.Max(outputs.Items.Count,Math.Min(microphones.Items.Count,5));
-        int visible=Math.Clamp(Math.Min(rows,(screenArea.Height-D(24)-D(314)-appsHeight)/D(52)),1,7);
+        int visible=Math.Clamp(Math.Min(rows,(Room-D(314)-appsHeight)/D(52)),1,7);
         ClientSize=new Size(D(420),D(314)+appsHeight+visible*D(52));
     }
     // Só cresce: encolher com o mouse dentro faria a janela fechar sozinha.
